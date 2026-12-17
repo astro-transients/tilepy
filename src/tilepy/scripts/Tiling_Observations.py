@@ -109,7 +109,7 @@ def main():
         "-cfg",
         metavar="config file",
         help="Configuration file(s) for the tiling scheduling",
-        nargs='+'
+        nargs="+",
     )
     parser.add_argument(
         "-galcatName", metavar="galaxy catalog name", default="Gladeplus.h5"
