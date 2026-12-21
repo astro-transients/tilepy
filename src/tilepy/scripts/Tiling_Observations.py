@@ -14,7 +14,7 @@ from pathlib import Path
 from astropy.time import Time
 
 from tilepy.include.CampaignDefinition import ObservationParameters
-from tilepy.include.ObservationScheduler import GetSchedule
+from tilepy.include.ObservationScheduler import GetSchedule, GetUniversalSchedule
 from tilepy.include.PointingTools import getdate
 
 __all__ = ["Tiling_Observations"]
@@ -24,10 +24,34 @@ logger.addHandler(logging.StreamHandler())
 logger.setLevel(logging.INFO)
 
 
-def Tiling_Observations(obspar):
+def Tiling_Observations(obsparameters):
+    """
+    Compute the tiling schedule for one or several observatories.
+
+    Parameters
+    ----------
+    obsparameters : ObservationParameters or list of ObservationParameters
+        The observation parameters, one set per observatory. With a single set
+        the schedule is computed with ``GetSchedule``, with several sets it is
+        computed with ``GetUniversalSchedule``.
+
+    Returns
+    -------
+    int
+        0 if the schedule was computed, 1 if an error occurred.
+    """
+    if isinstance(obsparameters, ObservationParameters):
+        obsparameters = [obsparameters]
+
     return_code = 0
     try:
-        GetSchedule(obspar)
+        if len(obsparameters) == 0:
+            raise ValueError("No observation parameters were given.")
+
+        if len(obsparameters) > 1:
+            GetUniversalSchedule(obsparameters)
+        else:
+            GetSchedule(obsparameters[0])
     except Exception:  # noqa: BLE001
         logger.error(
             f"An error occurred during the execution:\n{traceback.format_exc()}"
@@ -104,8 +128,11 @@ def main():
     parser.add_argument(
         "-cfg",
         metavar="config file",
-        help="Config file for the tiling scheduling",
-        default="../config/FollowupParameters_LST.ini",
+        help="Configuration file(s) for the tiling scheduling, one per observatory. "
+        "Several files can be given after a single -cfg or by repeating -cfg.",
+        nargs="+",
+        action="extend",
+        required=True,
     )
     parser.add_argument(
         "-galcatName", metavar="galaxy catalog name", default="Gladeplus.h5"
@@ -135,7 +162,7 @@ def main():
     obsTime = getdate(args.time)
     datasetDir = args.i
     outDir = args.o
-    cfgFile = args.cfg
+    cfgFiles = args.cfg
     galcatName = args.galcatName
     pointingsFile = args.tiles
     eventName = args.eventName
@@ -151,8 +178,9 @@ def main():
         if not galaxy_catalog.exists():
             raise FileNotFoundError(f"Galaxy catalog file {galaxy_catalog} not found.")
 
-    if not Path(cfgFile).exists():
-        raise FileNotFoundError(f"Configuration file {cfgFile} not found.")
+    for cfgFile in cfgFiles:
+        if not Path(cfgFile).exists():
+            raise FileNotFoundError(f"Configuration file {cfgFile} not found.")
 
     if not Path(outDir).exists():
         Path(outDir).mkdir(parents=True)
@@ -177,26 +205,30 @@ def main():
 
     ################################################
 
-    obspar = ObservationParameters()
-    obspar.add_parsed_args(
-        skymap,
-        obsTime,
-        datasetDir,
-        galcatName,
-        outDir,
-        pointingsFile,
-        None,
-        eventName,
-        mode,
-        ra,
-        dec,
-        sigma,
-        nside,
-        vetoWindowsFile,
-    )
-    obspar.from_configfile(cfgFile)
+    obsparameters = []
 
-    return_code = Tiling_Observations(obspar)
+    for cfgFile in cfgFiles:
+        obspar = ObservationParameters()
+        obspar.add_parsed_args(
+            skymap,
+            obsTime,
+            datasetDir,
+            galcatName,
+            outDir,
+            pointingsFile,
+            None,
+            eventName,
+            mode,
+            ra,
+            dec,
+            sigma,
+            nside,
+            vetoWindowsFile,
+        )
+        obspar.from_configfile(cfgFile)
+        obsparameters.append(obspar)
+
+    return_code = Tiling_Observations(obsparameters)
 
     end = time.time()
     logger.info(f"Execution time: {end - start:.0f} [sec]")
