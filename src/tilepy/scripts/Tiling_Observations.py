@@ -25,13 +25,33 @@ logger.setLevel(logging.INFO)
 
 
 def Tiling_Observations(obsparameters):
+    """
+    Compute the tiling schedule for one or several observatories.
+
+    Parameters
+    ----------
+    obsparameters : ObservationParameters or list of ObservationParameters
+        The observation parameters, one set per observatory. With a single set
+        the schedule is computed with ``GetSchedule``, with several sets it is
+        computed with ``GetUniversalSchedule``.
+
+    Returns
+    -------
+    int
+        0 if the schedule was computed, 1 if an error occurred.
+    """
+    if isinstance(obsparameters, ObservationParameters):
+        obsparameters = [obsparameters]
+
     return_code = 0
     try:
+        if len(obsparameters) == 0:
+            raise ValueError("No observation parameters were given.")
+
         if len(obsparameters) > 1:
             GetUniversalSchedule(obsparameters)
         else:
-            obspar = obsparameters[0]
-            GetSchedule(obspar)
+            GetSchedule(obsparameters[0])
     except Exception:  # noqa: BLE001
         logger.error(
             f"An error occurred during the execution:\n{traceback.format_exc()}"
@@ -108,8 +128,11 @@ def main():
     parser.add_argument(
         "-cfg",
         metavar="config file",
-        help="Configuration file(s) for the tiling scheduling",
+        help="Configuration file(s) for the tiling scheduling, one per observatory. "
+        "Several files can be given after a single -cfg or by repeating -cfg.",
         nargs="+",
+        action="extend",
+        required=True,
     )
     parser.add_argument(
         "-galcatName", metavar="galaxy catalog name", default="Gladeplus.h5"
@@ -184,7 +207,7 @@ def main():
 
     obsparameters = []
 
-    for j in range(len(cfgFiles)):
+    for cfgFile in cfgFiles:
         obspar = ObservationParameters()
         obspar.add_parsed_args(
             skymap,
@@ -202,7 +225,7 @@ def main():
             nside,
             vetoWindowsFile,
         )
-        obspar.from_configfile(cfgFiles[j])
+        obspar.from_configfile(cfgFile)
         obsparameters.append(obspar)
 
     return_code = Tiling_Observations(obsparameters)
