@@ -210,15 +210,20 @@ class MapReader(ABC):
         """
         Download the map from a url
 
-        The file is written to the working directory, with a prefix derived
-        from the full URL to separate events with identical file names. When the server answers that the map is not there (an HTTP
-        error: the alert can be sent before the map is published), the
-        download is attempted again, up to `download_max_nb_try` times in
-        total, waiting `time_wait_retry` seconds between two attempts. Any
-        other failure ends the download at once.
+        The file is written to the working directory. Its name starts with a
+        prefix derived from the full URL, so that two events whose maps have
+        the same file name (``bayestar.fits.gz``) never share a file.
 
-        A file of the same name left by a previous download is replaced when
-        the download succeeds, and left untouched on failure.
+        When the server answers that the map is not there (an HTTP error: the
+        alert can be sent before the map is published), the download is
+        attempted again, up to `download_max_nb_try` times in total, waiting
+        `time_wait_retry` seconds between two attempts. Any other failure
+        ends the download at once.
+
+        A file left by an earlier download of the same URL is replaced when
+        the download succeeds. When the download fails, that file is used,
+        with a warning: a schedule can be made again without the network. It
+        may be older than the map now at that URL.
 
         Parameters
         ----------
@@ -235,7 +240,8 @@ class MapReader(ABC):
         Raises
         ------
         OSError
-            If the map could not be downloaded.
+            If the map could not be downloaded and there is no file from an
+            earlier download of the same URL.
 
         """
 
@@ -244,8 +250,8 @@ class MapReader(ABC):
         if "png" in self.url:  # Change Fermi-GBM url(if png) to fit format
             self.url = self.url.replace("png", "fit")
 
-        # Publish only complete files. A failed transfer never authorizes reuse
-        # of an earlier alert, even if it had the same URL.
+        # The name depends on the whole URL: the file of another event is
+        # never taken for this one. Only complete files get that name.
         key = hashlib.sha256(self.url.encode()).hexdigest()[:20]
         filename = f"{key}-{os.path.basename(urlparse(self.url).path)}"
         for nb_try in range(1, download_max_nb_try + 1):
@@ -272,6 +278,12 @@ class MapReader(ABC):
             f"Could not download the map from {self.url} "
             f"({nb_try} attempt{'s' if nb_try > 1 else ''}): {failure}"
         )
+        if os.path.isfile(filename):
+            logger.warning(
+                f"{message}. The file {filename} of an earlier download of this "
+                "URL is used; it may be older than the map on the server."
+            )
+            return filename
         raise OSError(message) from failure
 
 

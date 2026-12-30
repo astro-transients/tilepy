@@ -143,16 +143,57 @@ def test_interrupted_download_leaves_no_file(work_dir, monkeypatch):
     assert list(work_dir.iterdir()) == []
 
 
-@pytest.mark.parametrize("error", [not_found(URL), (b"partial", URLError("reset"))])
-def test_existing_file_is_preserved_but_never_used_on_failure(
-    work_dir, monkeypatch, error
-):
-    FakeServer(monkeypatch, [b"previous map", error])
+def test_existing_file_is_used_when_the_download_fails(work_dir, monkeypatch, caplog):
+    server = FakeServer(monkeypatch, [b"previous map", not_found(URL), not_found(URL)])
+    previous = Reader().downloadMap()
+
+    with caplog.at_level("WARNING"):
+        filename = Reader().downloadMap(download_max_nb_try=2, time_wait_retry=60)
+
+    assert filename == previous
+    assert (work_dir / filename).read_bytes() == b"previous map"
+    assert server.waits == [60]
+    # The user is told that the map was not downloaded
+    assert "earlier download" in caplog.text
+    assert "404" in caplog.text
+
+
+def test_existing_file_survives_an_interrupted_download(work_dir, monkeypatch):
+    broken = (b"half of the m", URLError("Connection reset by peer"))
+    FakeServer(monkeypatch, [b"previous map", broken])
+    previous = Reader().downloadMap()
+
+    filename = Reader().downloadMap(download_max_nb_try=2, time_wait_retry=60)
+
+    assert filename == previous
+    assert (work_dir / filename).read_bytes() == b"previous map"
+    assert [path.name for path in work_dir.iterdir()] == [filename]
+
+
+def test_existing_file_is_replaced_by_the_download(work_dir, monkeypatch):
+    FakeServer(monkeypatch, [b"previous map", b"the map"])
+    previous = Reader().downloadMap()
+
     filename = Reader().downloadMap()
+
+    assert filename == previous
+    assert (work_dir / filename).read_bytes() == b"the map"
+
+
+def test_file_of_another_event_is_never_used(work_dir, monkeypatch):
+    # Both maps are called bayestar.fits.gz on the server
+    FakeServer(monkeypatch, [b"other event", not_found(URL)])
+    other = Reader(URL.replace("S240915b", "S-other")).downloadMap()
+
+    with pytest.raises(OSError, match="S240915b"):
+        Reader().downloadMap()
+
+    assert [path.name for path in work_dir.iterdir()] == [other]
+    # Nor a file that only has the name of the map
+    (work_dir / FILENAME).write_bytes(b"left by something else")
+    FakeServer(monkeypatch, [not_found(URL)])
     with pytest.raises(OSError):
         Reader().downloadMap()
-    assert (work_dir / filename).read_bytes() == b"previous map"
-    assert list(work_dir.iterdir()) == [work_dir / filename]
 
 
 def test_distinct_events_with_same_basename(work_dir, monkeypatch):

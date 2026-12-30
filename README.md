@@ -147,6 +147,7 @@ Package including functions to perform GW follow-up scheduling and simulations i
 
 tilepy needs two reference files that are normally obtained automatically. No manual step is required on a machine with internet access.
 
+- **Sky map**, when it is given as a URL. It is saved in the working directory under a name that starts with a prefix derived from the URL. If a later download of the same URL fails, that file is used and a warning is logged; it can be older than the map now on the server. A map given as a local file needs no network.
 - **Planetary ephemeris (`de440s.bsp`)**, used to compute the dark-time windows. It is downloaded once from JPL into `~/.skyfield/`. Without access to the JPL server, either copy the file to `~/.skyfield/`, set the environment variable `TILEPY_EPHEMERIS` to the path of an ephemeris file, or install the bundled ephemeris with `pip install "tilepy[offline]"`.
 - **Earth orientation parameters (`finals2000A`)**, used by Astropy for coordinate transformations. Astropy tries to download a recent version and otherwise uses the table shipped with the `astropy-iers-data` package, so nothing has to be configured. On a machine that stays offline, update that package from time to time (`pip install -U astropy-iers-data`), and add the following lines before importing tilepy to skip the download attempts:
 
