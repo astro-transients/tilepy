@@ -163,6 +163,54 @@ def test_image_of_the_primary_hdu_is_used_when_the_extension_is_empty(
     np.testing.assert_allclose(reader.getMap("prob").data, reference, rtol=1e-13)
 
 
+def test_image_of_a_file_with_a_single_hdu_is_used(tmp_path, reference):
+    path = tmp_path / "glg_locprob_all_single.fit"
+    fits.PrimaryHDU(localisation_image(), header=image_header()).writeto(path)
+
+    reader = LocProbMapReader(make_obspar(str(path)))
+
+    np.testing.assert_allclose(reader.getMap("prob").data, reference, rtol=1e-13)
+
+
+def test_file_without_image_is_refused(tmp_path):
+    path = tmp_path / "glg_locprob_all_empty.fit"
+    fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU()]).writeto(path)
+
+    with pytest.raises(ValueError, match="No image") as error:
+        LocProbMapReader(make_obspar(str(path)))
+
+    assert str(path) in str(error.value)
+
+
+@pytest.mark.parametrize("value", [0.0, -1.0, np.nan])
+def test_image_without_probability_is_refused(tmp_path, value):
+    # It used to give a map of NaN, without any error
+    path = tmp_path / "glg_locprob_all_blank.fit"
+    blank = fits.ImageHDU(np.full((8, 8), value), header=image_header())
+    fits.HDUList([fits.PrimaryHDU(), blank]).writeto(path)
+
+    with pytest.raises(ValueError, match="positive") as error:
+        LocProbMapReader(make_obspar(str(path)))
+
+    assert str(path) in str(error.value)
+
+
+def test_position_of_the_pixels_of_the_converted_map(locprob_file):
+    healpix_map = LocProbMapReader(make_obspar(locprob_file)).getMap("prob")
+    pixels = np.array([0, 17, 1234, hp.nside2npix(NSIDE) - 1])
+
+    lon, lat = healpix_map.pix2ang(pixels, lonlat=True)
+    theta, phi = healpix_map.pix2ang(pixels)
+
+    expected = hp.pix2ang(NSIDE, pixels, nest=True, lonlat=True)
+    np.testing.assert_array_equal([lon, lat], expected)
+    np.testing.assert_array_equal(
+        [theta, phi], hp.pix2ang(NSIDE, pixels, nest=True, lonlat=False)
+    )
+    np.testing.assert_array_equal(healpix_map.ang2pix(theta, phi), pixels)
+    np.testing.assert_array_equal(healpix_map.ang2pix(lon, lat, lonlat=True), pixels)
+
+
 def test_only_the_probability_map_is_available(locprob_file):
     reader = LocProbMapReader(make_obspar(locprob_file))
 

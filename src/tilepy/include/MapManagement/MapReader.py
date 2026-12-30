@@ -60,6 +60,49 @@ class SimpleHealpixMap:
     def __getitem__(self, key):
         return self.data[key]
 
+    def pix2ang(self, pix, lonlat=False):
+        """
+        Position of the centre of pixels, as ``mhealpy.HealpixMap.pix2ang``.
+
+        Parameters
+        ----------
+        pix : int or array
+            Indices of the pixels.
+        lonlat : bool, optional
+            If True, give the longitude and the latitude in degrees instead
+            of the colatitude and the longitude in radians.
+
+        Returns
+        -------
+        theta, phi : float or array
+            Colatitude and longitude in radians, or longitude and latitude
+            in degrees.
+
+        """
+
+        return hp.pix2ang(self.nside, pix, nest=self.is_nested, lonlat=lonlat)
+
+    def ang2pix(self, theta, phi, lonlat=False):
+        """
+        Pixels that hold given positions, as ``mhealpy.HealpixMap.ang2pix``.
+
+        Parameters
+        ----------
+        theta, phi : float or array
+            Colatitude and longitude in radians, or longitude and latitude
+            in degrees if ``lonlat`` is True.
+        lonlat : bool, optional
+            Tell which of the two the angles are.
+
+        Returns
+        -------
+        int or array
+            Indices of the pixels.
+
+        """
+
+        return hp.ang2pix(self.nside, theta, phi, nest=self.is_nested, lonlat=lonlat)
+
     def rasterize(self, nside, scheme="NESTED"):
         downgraded_data = hp.ud_grade(
             self.data, nside_out=nside, order_in="NESTED", order_out=scheme.upper()
@@ -278,10 +321,20 @@ class GaussianMapReader(MapReader):
         ang_dist_rad = np.arccos(np.clip(dots, -1.0, 1.0))
         ang_dist_deg = np.degrees(ang_dist_rad)
 
-        prob_unnorm = np.exp(-0.5 * (ang_dist_deg / sigma_deg) ** 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            prob_unnorm = np.exp(-0.5 * (ang_dist_deg / sigma_deg) ** 2)
 
         pixarea_sr = hp.nside2pixarea(self.nside)
         norm_factor = np.sum(prob_unnorm * pixarea_sr)
+        if not (np.isfinite(norm_factor) and norm_factor > 0):
+            # Dividing by it would give a map of NaN
+            pixel_size = np.degrees(hp.nside2resol(self.nside))
+            raise ValueError(
+                f"No Gaussian map can be made with sigmaSource = {sigma_deg} deg: "
+                "it has to be a positive number, and not too small compared to "
+                f"the size of the pixels ({pixel_size:.3g} deg at nside = "
+                f"{self.nside}), which is set by the nside parameter"
+            )
         prob_density = prob_unnorm / norm_factor
 
         self.simulated_map = SimpleHealpixMap(
@@ -294,13 +347,16 @@ class GaussianMapReader(MapReader):
         return self.simulated_map
 
     def validate_source_params(self, obspar):
-        if (
-            not hasattr(obspar, "raSource")
-            or not hasattr(obspar, "decSource")
-            or not hasattr(obspar, "sigmaSource")
-        ):
+        # None is the value of the parameters that were not given
+        missing = [
+            name
+            for name in ("raSource", "decSource", "sigmaSource")
+            if getattr(obspar, name, None) is None
+        ]
+        if missing:
             raise ValueError(
-                "Gaussian mode requires 'raSource', 'decSource', and 'sigmaSource' in obspar."
+                "Gaussian mode requires 'raSource', 'decSource', and 'sigmaSource' "
+                f"in obspar: {', '.join(missing)} not defined."
             )
 
 
@@ -362,7 +418,8 @@ class LocProbMapReader(MapReader):
         """
 
         with fits.open(filename) as hdulist:
-            if hdulist[1].data is not None:
+            # The image is in the first extension of the Fermi-GBM files
+            if len(hdulist) > 1 and hdulist[1].data is not None:
                 hdu = hdulist[1]
             else:
                 hdu = hdulist[0]
@@ -377,8 +434,10 @@ class LocProbMapReader(MapReader):
         data[np.isnan(data)] = 0.0
         data[data < 0] = 0.0
         total_prob = np.sum(data)
-        if total_prob > 0:
-            data /= total_prob
+        if not total_prob > 0:
+            # The normalisation would give a map of NaN
+            raise ValueError(f"The image of {filename} has no positive pixel")
+        data /= total_prob
 
         # One call for all the pixels that hold some probability: the
         # coordinate transformation costs about a millisecond per call
