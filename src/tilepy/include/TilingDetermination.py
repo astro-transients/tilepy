@@ -1139,6 +1139,9 @@ def PGWinFoV_NObs(
     obspar = obsparameters[0]
 
     # Retrieve maps
+    # The maps, the candidate positions and the observed pixels are on the
+    # grids of the first observatory for all of them
+    reducedNside = obspar.reducedNside
     prob = skymap.getMap("prob", obspar.reducedNside)
     highres = skymap.getMap("prob", obspar.HRnside)
 
@@ -1213,7 +1216,7 @@ def PGWinFoV_NObs(
                     ObsBool, _yprob, pixlistHROcc = OccultationCut(
                         prob,
                         skymap.is_nested,
-                        obspar.reducedNside,
+                        reducedNside,
                         ObservationTime,
                         obspar,
                         satellitePosition,

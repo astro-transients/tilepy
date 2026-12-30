@@ -83,7 +83,9 @@ def ZenithAngleCut(prob, is_nested, time, obspar):
     yprob : numpy.ma.MaskedArray
         The map with the pixels that cannot be observed masked.
     """
-    nside = obspar.reducedNside
+    # The grid of the map given: in a schedule for several observatories it is
+    # the one of the first observatory, whatever obspar.reducedNside is
+    nside = hp.npix2nside(len(prob))
     minProbcut = obspar.minProbcut
 
     pprob = prob

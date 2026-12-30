@@ -1442,8 +1442,11 @@ def ComputeProbability2D(
         / occultation masks, returns ``(0.0, None, ipixlist, ipixlistHR)``.
     """
 
-    reducedNside = obspar.reducedNside
-    HRnside = obspar.HRnside
+    # The resolutions of the maps given, which are those of ipixlist and
+    # ipixlistHR: in a schedule for several observatories the maps are the
+    # ones of the first observatory, whatever the resolutions in obspar are
+    reducedNside = hp.npix2nside(len(prob))
+    HRnside = hp.npix2nside(len(highres))
     minProbcut = obspar.minProbcut
     radius = obspar.FOV
     plot = obspar.doPlot
