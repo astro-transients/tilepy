@@ -38,7 +38,7 @@ maxMoonSourceSeparation = 145
 maxZenith = 70
 FOV = 2.5
 maxRuns = 4
-maxNights = 1
+maxNights = {maxNights}
 duration = 20
 minDuration = 10
 useGreytime = {useGreytime}
@@ -52,11 +52,56 @@ SOURCE = SkyCoord(240.0, 20.0, unit="deg")
 SOURCE_AT_DAWN = SkyCoord(300.0, 30.0, unit="deg")
 # Position that rises above the zenith angle cut around 03:45 UTC
 SOURCE_RISING = SkyCoord(20.0, 20.0, unit="deg")
+# Position that stays below the zenith angle cut
+SOURCE_SOUTH = SkyCoord(60.0, -60.0, unit="deg")
+# Start during the day: the periods are searched for over 24 hours, not 12
+START_DAY = getdate("2024-06-16 14:15:00")
+
+GREY = {"moonPhase": 80, "useGreytime": True}
+NO_PERIOD = "[]-->[]"
+# Start of the search, observation parameters and periods of some positions
+REFERENCE_PERIODS = [
+    (
+        START,
+        {},
+        [
+            (SOURCE, "2024-06-16 02:14:30-->2024-06-16 04:38:38"),
+            (SOURCE_AT_DAWN, "2024-06-16 02:14:30-->2024-06-16 04:38:38"),
+            (SOURCE_RISING, "2024-06-16 03:43:09-->2024-06-16 04:38:38"),
+            (SOURCE_SOUTH, NO_PERIOD),
+        ],
+    ),
+    (
+        START,
+        GREY,
+        [
+            (SOURCE, "2024-06-16 00:30:00-->2024-06-16 04:38:38"),
+            (SOURCE_RISING, "2024-06-16 03:43:09-->2024-06-16 04:38:38"),
+        ],
+    ),
+    (
+        START,
+        {"maxNights": 2},
+        [
+            (SOURCE, "2024-06-16 02:14:48-->2024-06-17 04:37:48"),
+            (SOURCE_RISING, "2024-06-16 03:43:25-->2024-06-17 04:37:48"),
+        ],
+    ),
+    (
+        # The Moon is up in the evening, at different distances of the positions
+        START_DAY,
+        {**GREY, "maxNights": 2},
+        [
+            (SOURCE, "2024-06-16 21:47:23-->2024-06-18 04:34:23"),
+            (SOURCE_AT_DAWN, "2024-06-16 22:01:47-->2024-06-18 04:38:42"),
+        ],
+    ),
+]
 
 
 @pytest.fixture
 def make_obspar(tmp_path):
-    def _make(sunDown=-18, moonDown=-0.5, moonPhase=60, useGreytime=False):
+    def _make(sunDown=-18, moonDown=-0.5, moonPhase=60, useGreytime=False, maxNights=1):
         cfg = tmp_path / "config.ini"
         cfg.write_text(
             CONFIG.format(
@@ -64,6 +109,7 @@ def make_obspar(tmp_path):
                 moonDown=moonDown,
                 moonPhase=moonPhase,
                 useGreytime=useGreytime,
+                maxNights=maxNights,
             )
         )
         obspar = ObservationParameters()
@@ -125,9 +171,11 @@ def test_grey_time_extends_the_window(make_obspar):
 
 def test_visibility_window_computes_each_period_once(make_obspar, monkeypatch):
     calls = []
+    precomputed = []
 
-    def fake_period(inputtime0, msource, obspar):
+    def fake_period(inputtime0, msource, obspar, ephemeris=None, msourcealtazs=None):
         calls.append((inputtime0, msource))
+        precomputed.append((ephemeris, msourcealtazs))
         return "start-->end", msource.dec
 
     monkeypatch.setattr(RankingObservationTimes, "GetObservationPeriod", fake_period)
@@ -149,6 +197,159 @@ def test_visibility_window_computes_each_period_once(make_obspar, monkeypatch):
     assert list(result["Observation window"]) == ["start-->end"] * 2
     assert u.allclose(result["Array of zenith angles"], [20.0, 22.0] * u.deg)
     assert "Zenith angles in steps" in result.colnames
+    # The positions of the Sun and the Moon are shared by the periods, which
+    # get the horizontal coordinates of their position at the same times
+    ephemeris = precomputed[0][0]
+    period = Time("2024-06-16 02:10:00") + np.linspace(0, 12, 1000) * u.hour
+    assert np.all(ephemeris.times == period)
+    for (_time, source), (source_ephemeris, altaz) in zip(calls, precomputed):
+        assert source_ephemeris is ephemeris
+        expected = source.transform_to(AltAz(obstime=period, location=obspar.location))
+        assert np.all(altaz.obstime == period)
+        assert u.allclose(altaz.alt, expected.alt, rtol=0, atol=1e-9 * u.deg)
+        assert u.allclose(altaz.az, expected.az, rtol=0, atol=1e-9 * u.deg)
+
+
+def altitudes(obspar, sources, times):
+    """Altitude in degrees of each position at each time."""
+    frame = AltAz(obstime=Time(times)[np.newaxis, :], location=obspar.location)
+    return sources[:, np.newaxis].transform_to(frame).alt.deg
+
+
+@pytest.mark.parametrize("start, parameters, periods", REFERENCE_PERIODS)
+def test_observation_period_reference(make_obspar, start, parameters, periods):
+    obspar = make_obspar(**parameters)
+    sources = [source for source, _period in periods]
+    # 1000 times per night, over 12 hours if the first night has started
+    hours = (12 if start == START else 24) + 24 * (obspar.maxNights - 1)
+    times = Time(start) + np.linspace(0, hours, 1000 * obspar.maxNights) * u.hour
+    expected = altitudes(obspar, SkyCoord(sources), times)
+
+    for (source, expected_period), expected_altitudes in zip(periods, expected):
+        period, result = GetObservationPeriod(start, source, obspar)
+
+        assert period == expected_period
+        assert result.unit == u.deg
+        assert result.shape == times.shape
+        assert np.allclose(result.deg, expected_altitudes, rtol=0, atol=1e-9)
+
+
+def test_get_visibility_reference(make_obspar):
+    obspar = make_obspar()
+    # The three formats of the times of a pointing file
+    times = ["2024-06-16 02:30", "2024-06-16 02:50:00", "2024-06-16 04:10:00.5"]
+    steps = [*times, "2024-06-16 04:40:00.5"]
+
+    sources = [SOURCE, SOURCE_AT_DAWN, SOURCE_RISING, SOURCE_SOUTH]
+    for source, expected in zip(sources, altitudes(obspar, SkyCoord(sources), steps)):
+        _window, result = GetVisibility(times, source, 70, obspar.location)
+
+        assert len(result) == len(times) + 1
+        assert all(isinstance(altitude, float) for altitude in result)
+        assert np.allclose(result, expected, rtol=0, atol=1e-9)
+        # The altitudes are the same with another zenith angle cut
+        _window, other = GetVisibility(times, source, 50, obspar.location)
+        assert other == result
+
+    def get_window(source, maxZenith):
+        return GetVisibility(times, source, maxZenith, obspar.location)[0]
+
+    # Altitudes of 49, 45, 27 and 21 deg
+    assert get_window(SOURCE, 70) == "02:30:00-04:10:00"
+    assert get_window(SOURCE, 50) == "02:30:00-02:50:00"
+    assert get_window(SOURCE, 20) == ""
+    # Altitudes of 5, 9, 26 and 32 deg: 30 minutes after the last time counts
+    # as the last time
+    assert get_window(SOURCE_RISING, 70) == "04:10:00-04:10:00"
+    assert get_window(SOURCE_RISING, 60) == "04:10:00-04:10:00"
+    assert get_window(SOURCE_RISING, 50) == ""
+
+
+def test_visibility_window_reference(make_obspar):
+    times = ["2024-06-16 02:30", "2024-06-16 02:50:00", "2024-06-16 04:10:00.5"]
+    sources = SkyCoord([SOURCE, SOURCE_AT_DAWN, SOURCE_RISING])
+    pointings = Table(
+        {
+            "Pointing": [0, 1, 2],
+            "Time": times,
+            "RA[deg]": sources.ra.deg,
+            "DEC[deg]": sources.dec.deg,
+        }
+    )
+    obspar = make_obspar()
+
+    result = VisibilityWindow(None, pointings, obspar, None)
+
+    assert result is pointings
+    assert list(result["Observation window"]) == [
+        "2024-06-16 02:14:19-->2024-06-16 04:38:28",
+        "2024-06-16 02:14:19-->2024-06-16 04:38:28",
+        "2024-06-16 03:42:58-->2024-06-16 04:38:28",
+    ]
+
+    # Altitudes over the 12 hours that follow the start of the first pointing
+    # minus the duration of a pointing
+    period = Time("2024-06-16 02:10:00") + np.linspace(0, 12, 1000) * u.hour
+    column = result["Array of zenith angles"]
+    assert column.unit == u.deg
+    assert column.shape == (3, 1000)
+    assert np.allclose(column, altitudes(obspar, sources, period), rtol=0, atol=1e-9)
+
+    # Altitudes at the start of each pointing and 30 minutes after the last
+    steps = [*times, "2024-06-16 04:40:00.5"]
+    column = result["Zenith angles in steps"]
+    assert column.shape == (3, 4)
+    assert np.allclose(column, altitudes(obspar, sources, steps), rtol=0, atol=1e-9)
+    assert np.allclose(column[0], [49.018989, 44.624824, 27.118750, 20.637368])
+
+
+def test_visibility_window_periods_in_grey_time(make_obspar):
+    sources = [SOURCE, SOURCE_AT_DAWN, SOURCE_RISING]
+    pointings = Table(
+        {
+            "Pointing": [0, 1, 2],
+            "Time": ["2024-06-16 22:30", "2024-06-16 22:50", "2024-06-17 03:50"],
+            "RA[deg]": [source.ra.deg for source in sources],
+            "DEC[deg]": [source.dec.deg for source in sources],
+        }
+    )
+    obspar = make_obspar(**GREY, maxNights=2)
+
+    result = VisibilityWindow(None, pointings, obspar, None)
+
+    # The periods are the ones of each position computed on its own. They
+    # differ: the Moon is at a different distance of each position.
+    start = getdate("2024-06-16 22:10:00")
+    assert len(set(result["Observation window"])) == 3
+    for source, row in zip(sources, result):
+        period, altitude = GetObservationPeriod(start, source, obspar)
+        assert row["Observation window"] == period
+        assert np.array_equal(row["Array of zenith angles"], altitude.deg)
+
+
+def test_visibility_window_computes_sun_and_moon_once(make_obspar, monkeypatch):
+    bodies = []
+    get_body = RankingObservationTimes.get_body
+
+    def counting_get_body(body, *args, **kwargs):
+        bodies.append(body)
+        return get_body(body, *args, **kwargs)
+
+    monkeypatch.setattr(RankingObservationTimes, "get_body", counting_get_body)
+
+    pointings = Table(
+        {
+            "Pointing": [0, 1, 2, 3],
+            "Time": [f"2024-06-16 02:{minute}" for minute in (10, 25, 40, 55)],
+            "RA[deg]": [240.0, 243.0, 246.0, 300.0],
+            "DEC[deg]": [20.0, 22.0, 24.0, 30.0],
+        }
+    )
+    VisibilityWindow(None, pointings, make_obspar(), None)
+
+    # The Sun at the start of the period, then the Sun and the Moon during
+    # the period: they do not depend on the pointing
+    assert sorted(bodies) == ["moon", "sun", "sun"]
 
 
 def test_get_visibility_below_the_zenith_cut(make_obspar):

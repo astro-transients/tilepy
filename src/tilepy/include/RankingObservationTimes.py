@@ -24,6 +24,7 @@
 import datetime
 import logging
 import re
+from collections import namedtuple
 from pathlib import Path
 
 import astropy.coordinates as co
@@ -132,6 +133,42 @@ def LoadPointingFile(tpointingFile):
     return Pointings
 
 
+def _parse_pointing_time(time):
+    """Time of a pointing file as a datetime: the seconds are optional."""
+    try:
+        return datetime.datetime.strptime(time, "%Y-%m-%d %H:%M:%S.%f")
+    except ValueError:
+        try:
+            return datetime.datetime.strptime(time, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return datetime.datetime.strptime(time, "%Y-%m-%d %H:%M")
+
+
+def _step_altitudes(times, sources, obsLoc):
+    """
+    Altitude of positions at the start of each pointing of a schedule.
+
+    Parameters
+    ----------
+    times : list of datetime.datetime
+        Start of the pointings.
+    sources : astropy.coordinates.SkyCoord
+        The positions.
+    obsLoc : astropy.coordinates.EarthLocation
+        Location of the observatory.
+
+    Returns
+    -------
+    altitudes : numpy.ndarray
+        Altitudes in degrees at each time and 30 minutes after the last one,
+        along the last axis. The first axes are the ones of ``sources``.
+    """
+    steps = Time([*times, times[-1] + datetime.timedelta(minutes=30)])
+    # A single transformation for all the positions and times
+    frame = AltAz(obstime=steps, location=obsLoc)
+    return sources.reshape((*sources.shape, 1)).transform_to(frame).alt.deg
+
+
 def VisibilityWindow(ObservationTime, Pointing, obspar, dirName):
     """
     Compute visibility windows and zenith angles for each pointing.
@@ -161,39 +198,87 @@ def VisibilityWindow(ObservationTime, Pointing, obspar, dirName):
     )
     window_arr = []
     zenith_arr = []
-    szenith_arr = []
 
-    try:
-        auxtime = datetime.datetime.strptime(
-            Pointing["Time"][0], "%Y-%m-%d %H:%M:%S.%f"
+    times = [_parse_pointing_time(time) for time in Pointing["Time"]]
+    timeInitial = times[0] - datetime.timedelta(minutes=obspar.duration)
+    # The Sun and the Moon are the same for all the pointings, and a single
+    # transformation gives the horizontal coordinates of all of them
+    ephemeris = _period_ephemeris(timeInitial, obspar)
+    sourcealtazs = source[:, np.newaxis].transform_to(ephemeris.frame)
+    for s, msourcealtazs in zip(source, sourcealtazs):
+        window, zenith = GetObservationPeriod(
+            timeInitial, s, obspar, ephemeris=ephemeris, msourcealtazs=msourcealtazs
         )
-    except ValueError:
-        try:
-            auxtime = datetime.datetime.strptime(
-                Pointing["Time"][0], "%Y-%m-%d %H:%M:%S"
-            )
-        except ValueError:
-            auxtime = datetime.datetime.strptime(Pointing["Time"][0], "%Y-%m-%d %H:%M")
-
-    # frame = co.AltAz(obstime=auxtime, location=observatory)
-    timeInitial = auxtime - datetime.timedelta(minutes=obspar.duration)
-    for s in source:
-        _NonValidwindow, Stepzenith = GetVisibility(
-            Pointing["Time"], s, obspar.maxZenith, obspar.location
-        )
-        window, zenith = GetObservationPeriod(timeInitial, s, obspar)
         window_arr.append(window)
         zenith_arr.append(zenith)
-        szenith_arr.append(Stepzenith)
 
     Pointing["Observation window"] = window_arr
     Pointing["Array of zenith angles"] = zenith_arr
-    Pointing["Zenith angles in steps"] = szenith_arr
+    Pointing["Zenith angles in steps"] = _step_altitudes(times, source, obspar.location)
 
     return Pointing
 
 
-def GetObservationPeriod(inputtime0, msource, obspar):
+# Positions of the Sun and the Moon during the search of an observation period
+_PeriodEphemeris = namedtuple(
+    "_PeriodEphemeris",
+    ["times", "frame", "sunAlt", "moonAltAz", "moonAlt", "moonPhase"],
+)
+
+
+def _period_ephemeris(inputtime0, obspar):
+    """
+    Sun and Moon positions at the times sampled by ``GetObservationPeriod``.
+
+    The times are 1000 per night for ``obspar.maxNights`` nights after
+    ``inputtime0``: over 12 hours for the first night if it has started, over
+    24 hours otherwise. Neither the times nor the positions depend on the
+    position to observe.
+
+    Parameters
+    ----------
+    inputtime0 : datetime.datetime
+        Start of the period to consider.
+    obspar : ObservationParameters
+        Observation parameters.
+
+    Returns
+    -------
+    ephemeris : _PeriodEphemeris
+        The times, their horizontal frame at the observatory, the altitude of
+        the Sun in degrees, the horizontal coordinates of the Moon and its
+        altitude in degrees at these times, and the phase of the Moon at
+        ``inputtime0`` in percent.
+    """
+    nights = obspar.maxNights
+    inputtime = Time(inputtime0)
+    initialframe = AltAz(obstime=inputtime, location=obspar.location)
+    suninitial = get_body("sun", inputtime).transform_to(initialframe)
+
+    if suninitial.alt < obspar.sunDown * u.deg:
+        hoursinDay = 12
+    else:
+        hoursinDay = 24
+    delta_day = np.linspace(0, hoursinDay + 24 * (nights - 1), 1000 * nights) * u.hour
+
+    times = inputtime + delta_day
+    frame = AltAz(obstime=times, location=obspar.location)
+    sunaltazs = get_body("sun", times).transform_to(frame)
+    moonaltazs = get_body("moon", times).transform_to(frame)
+
+    return _PeriodEphemeris(
+        times,
+        frame,
+        sunaltazs.alt.deg,
+        moonaltazs,
+        moonaltazs.alt.deg,
+        Tools.MoonPhase(inputtime0, obspar),
+    )
+
+
+def GetObservationPeriod(
+    inputtime0, msource, obspar, ephemeris=None, msourcealtazs=None
+):
     """
     Compute the period during which a position can be observed.
 
@@ -211,135 +296,64 @@ def GetObservationPeriod(inputtime0, msource, obspar):
         Position to observe.
     obspar : ObservationParameters
         Observation parameters.
+    ephemeris : optional
+        Positions of the Sun and the Moon for ``inputtime0`` and ``obspar``,
+        computed if not given.
+    msourcealtazs : astropy.coordinates.SkyCoord, optional
+        Horizontal coordinates of ``msource`` at the times of ``ephemeris``,
+        computed if not given. ``VisibilityWindow`` computes both once for
+        all its pointings: they take most of the time.
 
     Returns
     -------
     window : str
-        Observation period, as ``"start-->end"``.
+        Observation period, as ``"start-->end"``, or ``"[]-->[]"`` if the
+        position cannot be observed.
     altitudes : astropy.coordinates.Latitude
         Altitude of the position at the sampled times.
     """
     AltitudeCut = 90.0 - obspar.maxZenith
-    nights = obspar.maxNights
-    useGreytime = obspar.useGreytime
-    moonGrey = obspar.moonGrey
     moonDown = obspar.moonDown
-    moonPhase = obspar.moonPhase
     sunDown = obspar.sunDown
-    minMoonSourceSeparation = obspar.minMoonSourceSeparation
-    maxMoonSourceSeparation = obspar.maxMoonSourceSeparation
 
-    inputtime = Time(inputtime0)
-    initialframe = AltAz(obstime=inputtime, location=obspar.location)
+    if ephemeris is None:
+        ephemeris = _period_ephemeris(inputtime0, obspar)
+    times = ephemeris.times
+    sunAlt = ephemeris.sunAlt
+    moonAlt = ephemeris.moonAlt
 
-    ##############################################################################
-    suninitial = get_body("sun", inputtime).transform_to(initialframe)
+    if msourcealtazs is None:
+        msourcealtazs = msource.transform_to(ephemeris.frame)
+    sourceAlt = msourcealtazs.alt.deg
 
-    if suninitial.alt < sunDown * u.deg:
-        hoursinDay = 12
-    else:
-        hoursinDay = 24
-    delta_day = np.linspace(0, hoursinDay + 24 * (nights - 1), 1000 * nights) * u.hour
-    interval = (hoursinDay + 24 * (nights - 1)) / (1000.0 * nights)
-
-    x = np.arange(int(hoursinDay / interval), dtype=int)
-    firstN = np.full_like(x, 1)
-    ratio2 = 24.0 / interval
-    otherN = []
-    for i in range(2, nights + 1):
-        otherN.extend(np.full_like(np.arange(int(ratio2)), i))
-    NightsCounter = []
-    NightsCounter.extend(firstN)
-    NightsCounter.extend(otherN)
-
-    while len(NightsCounter) != len(delta_day):
-        NightsCounter.extend([nights])
-
-    times = inputtime + delta_day
-    frame = AltAz(obstime=times, location=obspar.location)
-
-    ##############################################################################
-    # SUN
-    sunaltazs = get_body("sun", times).transform_to(frame)
-
-    # MOON
-    moon = get_body("moon", times)
-    moonaltazs = moon.transform_to(frame)
-    msourcealtazs = msource.transform_to(frame)
-
-    # Add Moon phase
-    currentMoonPhase = np.full(len(msourcealtazs), Tools.MoonPhase(inputtime0, obspar))
-
-    MoonDistance = msourcealtazs.separation(moonaltazs)
-    ##############################################################################
-    if useGreytime:
-        Altitudes = Table(
-            [
-                times,
-                msourcealtazs.alt,
-                sunaltazs.alt,
-                moonaltazs.alt,
-                currentMoonPhase,
-                MoonDistance,
-                NightsCounter,
-            ],
-            names=[
-                "TimeUTC",
-                "AltSource",
-                "AltSun",
-                "AltMoon",
-                "moonPhase",
-                "MoonDistance",
-                "NightsCounter",
-            ],
-        )
-        # selectedTimes=Altitudes['Time UTC']
-        selection = (
-            (Altitudes["AltSun"] < sunDown)
-            & (Altitudes["AltSource"] > AltitudeCut)
-            & (Altitudes["AltMoon"] < moonDown)
-        )
-        DTaltitudes = Altitudes[selection]
-        newtimes = []
-        newtimes.extend(DTaltitudes["TimeUTC"].mjd)
+    # Dark time
+    selection = (sunAlt < sunDown) & (sourceAlt > AltitudeCut) & (moonAlt < moonDown)
+    if obspar.useGreytime:
+        MoonDistance = msourcealtazs.separation(ephemeris.moonAltAz).deg
         selectionGreyness = (
-            (Altitudes["AltMoon"] < moonGrey)
-            & (Altitudes["AltMoon"] > moonDown)
-            & (Altitudes["moonPhase"] < moonPhase)
-            & (Altitudes["AltSun"] < sunDown)
-            & (Altitudes["MoonDistance"] > minMoonSourceSeparation)
-            & (Altitudes["MoonDistance"] < maxMoonSourceSeparation)
-            & (Altitudes["AltSource"] > AltitudeCut)
+            (moonAlt < obspar.moonGrey)
+            & (moonAlt > moonDown)
+            & (ephemeris.moonPhase < obspar.moonPhase)
+            & (sunAlt < sunDown)
+            & (MoonDistance > obspar.minMoonSourceSeparation)
+            & (MoonDistance < obspar.maxMoonSourceSeparation)
+            & (sourceAlt > AltitudeCut)
         )
-        GTaltitudes = Altitudes[selectionGreyness]
-        newtimes.extend(GTaltitudes["TimeUTC"].mjd)
-        newtimes = sorted(newtimes)
-        ScheduledTimes = Time(newtimes, format="mjd").iso
+        selection = selection | selectionGreyness
 
+    selected = np.flatnonzero(selection)
+    if len(selected) == 0:
+        return "[]-->[]", msourcealtazs.alt
+
+    # First and last of the selected times
+    ends = selected[[0, -1]]
+    if obspar.useGreytime:
+        ScheduledTimes = Time(times.mjd[ends], format="mjd").iso
     else:
-        Altitudes = Table(
-            [times, msourcealtazs.alt, sunaltazs.alt, moonaltazs.alt, NightsCounter],
-            names=["TimeUTC", "AltSource", "AltSun", "AltMoon", "NightsCounter"],
-        )
-        Times = Altitudes["TimeUTC"]
-        selection = (
-            (Altitudes["AltSun"] < sunDown)
-            & (Altitudes["AltSource"] > AltitudeCut)
-            & (Altitudes["AltMoon"] < moonDown)
-        )
-        ScheduledTimes = Time(Times[selection], format="mjd").iso
-
-    try:
-        return (
-            str(ScheduledTimes[0]).split(".")[0]
-            + "-->"
-            + str(ScheduledTimes[-1]).split(".")[0]
-        ), msourcealtazs.alt
-    except Exception:  # noqa: BLE001
-        ScheduledTimesUni = str(ScheduledTimes).split(".")
-        ScheduledTimes1 = ScheduledTimesUni[0]
-        ScheduledTimes2 = ScheduledTimesUni[-1]
-        return (str(ScheduledTimes1) + "-->" + str(ScheduledTimes2)), msourcealtazs.alt
+        ScheduledTimes = times[ends].iso
+    return (
+        ScheduledTimes[0].split(".")[0] + "-->" + ScheduledTimes[1].split(".")[0]
+    ), msourcealtazs.alt
 
 
 def GetVisibility(time, radecs, maxZenith, obsLoc):
@@ -367,38 +381,13 @@ def GetVisibility(time, radecs, maxZenith, obsLoc):
         Altitude of the position in degrees at each time, and 30 minutes
         after the last one.
     """
-    visibility = []
-    altitude = []
+    times = [_parse_pointing_time(t) for t in time]
+    altitude = list(np.moveaxis(_step_altitudes(times, radecs, obsLoc), -1, 0))
 
-    for i in range(len(time)):
-        try:
-            auxtime = datetime.datetime.strptime(time[i], "%Y-%m-%d %H:%M:%S.%f")
-        except ValueError:
-            try:
-                auxtime = datetime.datetime.strptime(time[i], "%Y-%m-%d %H:%M:%S")
-            except ValueError:
-                auxtime = datetime.datetime.strptime(time[i], "%Y-%m-%d %H:%M")
-        frame = co.AltAz(obstime=auxtime, location=obsLoc)
-        thisaltaz = radecs.transform_to(frame)
-        visible = thisaltaz.alt.value > (90.0 - maxZenith)
-
-        if visible:
-            visibility.append(auxtime)
-            altitude.append(thisaltaz.alt.value)
-        else:
-            #    visibility.append(auxtime)
-            altitude.append(thisaltaz.alt.value)
-    lasttime = auxtime + datetime.timedelta(minutes=30)
-    frame = co.AltAz(obstime=lasttime, location=obsLoc)
-    thisaltaz = radecs.transform_to(frame)
-    visible = thisaltaz.alt.value > (90.0 - maxZenith)
-
-    if visible:
-        visibility.append(auxtime)
-        altitude.append(thisaltaz.alt.value)
-    else:
-        #    visibility.append(auxtime)
-        altitude.append(thisaltaz.alt.value)
+    # 30 minutes after the last time counts as the last time
+    visibility = [
+        t for t, alt in zip([*times, times[-1]], altitude) if alt > 90.0 - maxZenith
+    ]
 
     if visibility:
         window = (
