@@ -42,7 +42,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from sklearn.cluster import AgglomerativeClustering
 
-from .PointingTools import FilterGalaxies, Tools
+from .PointingTools import FilterGalaxies, LoadGalaxies, Tools
 
 __all__ = [
     "EvolutionPlot",
@@ -650,7 +650,61 @@ def EvolutionPlot(galPointing, tname, ObsArray, obspar):
     return fig
 
 
+def _total_galaxy_probability(obspar, skymap, cat):
+    """
+    Sum of the probabilities of all the galaxies of the catalogue.
+
+    This is the normalisation of the galaxy probability in the schedulers.
+    It is computed from the file of the catalogue, as the schedulers do:
+    ``cat`` usually only holds the galaxies above
+    ``obspar.minimumProbCutForCatalogue``. The sum over ``cat`` is used, with
+    a warning, if the file is not available.
+    """
+    galFile = Path(f"{obspar.datasetDir}/{obspar.galcatName}")
+    if not galFile.is_file():
+        logger.warning(
+            f"Galaxy catalogue {galFile} not found: the galaxy probabilities of "
+            "the ranking are normalised with the galaxies given, not with the "
+            "whole catalogue"
+        )
+        return cat["dp_dV"].sum()
+    return skymap.computeGalaxyProbability(LoadGalaxies(str(galFile)))["dp_dV"].sum()
+
+
 def RankingTimes(obspar, skymap, cat, dirName, PointingFile):
+    """
+    Rank the pointings of a schedule obtained with a galaxy catalogue.
+
+    The GW and galaxy probabilities inside the field of view of each pointing
+    and its observation window are computed, and written together with the
+    priority of the pointing in ``RankingObservationTimes_Complete.txt``,
+    ``RankingObservationTimes_forShifters.txt`` and
+    ``RankingObservationTimes_forAlerter.txt``. The altitude of the pointings
+    during the schedule is plotted.
+
+    The probabilities are the ones of the whole field of view: unlike in the
+    pointing file, the region shared with an earlier pointing is counted for
+    both. The galaxy probability is normalised as in the scheduler, with the
+    sum over the whole galaxy catalogue.
+
+    Parameters
+    ----------
+    obspar : ObservationParameters
+        Observation parameters. ``datasetDir`` and ``galcatName`` give the
+        file of the galaxy catalogue.
+    skymap : SkyMap
+        The sky map of the event.
+    cat : astropy.table.Table
+        Galaxies used by the scheduler, as returned by ``PGalinFoV``: the
+        galaxies above ``obspar.minimumProbCutForCatalogue`` with their
+        probability ``dp_dV``. They are used as they are. For a catalogue
+        without ``dp_dV``, the probabilities are computed and the cut is
+        applied.
+    dirName : str
+        Directory where the output files are written.
+    PointingFile : str
+        File with the pointings of the schedule.
+    """
     ObservationTime = obspar.obsTime
     ObsArray = obspar.obs_name
     point = LoadPointingFile(PointingFile)
@@ -664,10 +718,14 @@ def RankingTimes(obspar, skymap, cat, dirName, PointingFile):
     nside = obspar.HRnside
     prob = skymap.getMap("prob", obspar.HRnside)
 
-    # correlate GW map with galaxy catalog, retrieve ordered list
-    cat = skymap.computeGalaxyProbability(cat)
-    tGals = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-    sum_dP_dV = cat["dp_dV"].sum()
+    # Galaxies and probabilities of the scheduler. Computing the probabilities
+    # again would drop the weights of the mangrove method.
+    if "dp_dV" in cat.colnames:
+        tGals = cat
+    else:
+        cat = skymap.computeGalaxyProbability(cat)
+        tGals = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
+    sum_dP_dV = _total_galaxy_probability(obspar, skymap, cat)
     point = ProbabilitiesinPointings3D(
         tGals, point, obspar.FOV, sum_dP_dV, prob, skymap.is_nested, nside
     )
