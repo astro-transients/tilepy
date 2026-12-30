@@ -21,7 +21,6 @@
 
 import datetime
 import logging
-import random
 
 import astropy.coordinates as co
 import healpy as hp
@@ -156,8 +155,6 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     # Main parameters
 
     logger.info(f"Obspar:\n{obspar}")
-
-    random.seed()
 
     RAarray = []
     DECarray = []
@@ -1123,7 +1120,6 @@ def PGWinFoV_NObs(
 
     # START
     #################################################################################################################################################
-    random.seed()
     RAarray = []
     DECarray = []
     pixlist = []
@@ -1378,7 +1374,6 @@ def PGalinFoV_NObs(
     )
     # START
     #################################################################################################################################################
-    random.seed()
     P_GALarray = []
     P_GWarray = []
     ObservationTimearray = []
@@ -1937,7 +1932,6 @@ def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
     Compute the best observation tiles based on a 2D method, considering galaxy probabilities and observatory constraints.
     """
 
-    random.seed()
     RAarray = []
     DECarray = []
     P_GWarray = []
@@ -2030,7 +2024,6 @@ def GetBestTiles3D(skymap, nameEvent, PointingFile, galFile, obsparameters, dirN
     Compute the best observation tiles based on a 3D method for space-based observatories, considering galaxy probabilities and satellite constraints.
     """
 
-    random.seed()
     RAarray = []
     DECarray = []
     pixlist = []
@@ -2150,7 +2143,6 @@ def PGWinFoV_Space_NObs(
     The function returns suggested pointings along with satellite visibility times and SAA status.
     """
 
-    random.seed()
     RAarray = []
     DECarray = []
     pixlist = []
@@ -2377,7 +2369,6 @@ def PGalinFoV_Space_NObs(
 
     """
 
-    random.seed()
     RAarray = []
     DECarray = []
     pixlist = []
