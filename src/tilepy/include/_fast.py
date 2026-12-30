@@ -24,19 +24,29 @@ replace; they avoid work that does not depend on the time step, and python
 loops over pixels or galaxies.
 """
 
+import functools
+
 import healpy as hp
 import numpy as np
+from astropy import units as u
+from astropy.coordinates import AltAz, SkyCoord, get_body
+from astropy.time import Time
 
 __all__ = [
+    "BAND",
     "MARGIN",
     "CoveredPixels",
     "FoVSumCache",
+    "horizon_coordinates",
     "mark_covered",
+    "moon_position",
+    "pixel_grid",
     "separation_deg",
     "sums_in_circles",
     "uncovered",
     "unit_vectors",
     "within_circle",
+    "zenith_direction",
 ]
 
 _DEG = np.pi / 180.0
@@ -133,6 +143,140 @@ def sums_in_circles(lon, lat, weights, centre_lon, centre_lat, radius_deg):
         inside = within_circle(lon, lat, xyz, centre_lon[k], centre_lat[k], radius_deg)
         sums[k] = weights[inside].sum()
     return sums
+
+
+# ---------------------------------------------------------------------------
+# Visibility from the ground
+# ---------------------------------------------------------------------------
+
+#: Half-width, in degrees, of the band around a cut in which the coordinates
+#: are computed with astropy. The quick formulas below neglect that the
+#: aberration of light differs between two directions, which is at most twice
+#: the constant of aberration, 41 arcsec (0.0114 deg).
+BAND = 0.05
+
+_SKY_CACHE = {}
+
+
+def _sky_cached(kind, time, location, compute):
+    """``compute()``, kept for the last time steps and observatories."""
+    try:
+        key = (
+            kind,
+            time,
+            tuple(float(c.to_value(u.m)) for c in location.to_geocentric()),
+        )
+        hash(key)
+    except TypeError:
+        return compute()
+    if key not in _SKY_CACHE:
+        if len(_SKY_CACHE) >= 256:
+            _SKY_CACHE.clear()
+        _SKY_CACHE[key] = compute()
+    return _SKY_CACHE[key]
+
+
+def zenith_direction(time, location):
+    """Unit vector, in ICRS, of the direction observed at the zenith."""
+
+    def compute():
+        frame = AltAz(obstime=time, location=location)
+        zenith = SkyCoord(az=0.0 * u.deg, alt=90.0 * u.deg, frame=frame)
+        return zenith.transform_to("icrs").cartesian.xyz.value
+
+    return _sky_cached("zenith", time, location, compute)
+
+
+def moon_position(time, location):
+    """
+    The Moon seen from ``location``: its horizontal coordinates, and the unit
+    vector, in ICRS, of a star that would be observed in the same direction.
+    """
+
+    def compute():
+        frame = AltAz(obstime=Time(time, scale="utc"), location=location)
+        moon = get_body("moon", Time(time, scale="utc")).transform_to(frame)
+        direction = SkyCoord(az=moon.az, alt=moon.alt, frame=frame)
+        return moon, direction.transform_to("icrs").cartesian.xyz.value
+
+    return _sky_cached("moon", time, location, compute)
+
+
+def horizon_coordinates(lon, lat, xyz, time, location, alt_cut, moon_cut=None):
+    """
+    Altitude, and separation from the Moon, of many ICRS positions.
+
+    A transformation to horizontal coordinates for every pixel of a map at
+    every time step is what the schedulers spent most of their time on. For a
+    selection only the positions close to the cut need it: here the altitude
+    is the angle to the direction of the zenith in ICRS, good to 42 arcsec,
+    and astropy is used for the positions within `BAND` of a cut. Comparing
+    the result with ``alt_cut`` (and ``moon_cut``) therefore selects exactly
+    the positions that astropy selects.
+
+    Parameters
+    ----------
+    lon, lat : numpy.ndarray
+        ICRS right ascension and declination, in degrees.
+    xyz : numpy.ndarray
+        Their unit vectors, of shape (N, 3) (see `unit_vectors`).
+    time : datetime.datetime or astropy.time.Time
+        Time of the observation.
+    location : astropy.coordinates.EarthLocation
+        Position of the observatory.
+    alt_cut : float
+        Altitude, in degrees, the result will be compared with.
+    moon_cut : float, optional
+        Separation from the Moon, in degrees, the result will be compared
+        with. Without it the separation is not computed.
+
+    Returns
+    -------
+    alt : numpy.ndarray
+        Altitude in degrees.
+    separation : numpy.ndarray or None
+        Separation from the Moon in degrees, or None without ``moon_cut``.
+    """
+    alt = np.arcsin(np.clip(xyz @ zenith_direction(time, location), -1.0, 1.0)) * _RAD
+    near = np.abs(alt - alt_cut) < BAND
+
+    separation = None
+    if moon_cut is not None:
+        moon, direction = moon_position(time, location)
+        separation = np.arccos(np.clip(xyz @ direction, -1.0, 1.0)) * _RAD
+        near |= np.abs(separation - moon_cut) < BAND
+
+    near = np.flatnonzero(near)
+    if near.size:
+        exact = SkyCoord(
+            lon[near], lat[near], frame="icrs", unit=(u.deg, u.deg)
+        ).transform_to(AltAz(obstime=time, location=location))
+        alt[near] = exact.alt.value
+        if separation is not None:
+            separation[near] = exact.separation(moon).deg
+
+    return alt, separation
+
+
+@functools.lru_cache(maxsize=4)
+def _pixel_grid(nside, nest):
+    theta, phi = hp.pix2ang(nside, np.arange(hp.nside2npix(nside)), nest=nest)
+    ra = np.rad2deg(phi)
+    dec = np.rad2deg(0.5 * np.pi - theta)
+    grid = (ra, dec, unit_vectors(ra, dec))
+    for array in grid:
+        array.setflags(write=False)
+    return grid
+
+
+def pixel_grid(nside, nest):
+    """
+    Right ascension, declination (degrees) and unit vectors of all the pixels
+    of a HEALPix map. Kept between calls up to NSIDE 512 (120 MB).
+    """
+    if nside > 512:
+        return _pixel_grid.__wrapped__(nside, bool(nest))
+    return _pixel_grid(int(nside), bool(nest))
 
 
 # ---------------------------------------------------------------------------

@@ -51,9 +51,11 @@ from skyfield.jpllib import SpiceKernel
 from ._fast import (
     CoveredPixels,
     FoVSumCache,
+    horizon_coordinates,
     mark_covered,
     sums_in_circles,
     uncovered,
+    unit_vectors,
 )
 from .UserConstraints import EvaluateUserConstraints
 
@@ -1504,22 +1506,29 @@ def ComputeProbability2D(
     useGreytime = obspar.useGreytime
     plot = obspar.doPlot
 
-    frame = co.AltAz(obstime=time, location=observatory)
-    thisaltaz = radecs.transform_to(frame)
+    # Altitude of the candidates and, in grey time, their distance to the
+    # Moon. Exact next to the cuts (see horizon_coordinates).
+    candidate_ra, candidate_dec = radecs.ra.value, radecs.dec.value
+    alt, moon_separation = horizon_coordinates(
+        candidate_ra,
+        candidate_dec,
+        unit_vectors(candidate_ra, candidate_dec),
+        time,
+        observatory,
+        90.0 - maxZenith,
+        (90.0 - maxZenith) if useGreytime else None,
+    )
 
     # Zenith angle mask
-    visible = thisaltaz.alt.value > 90.0 - maxZenith
+    visible = alt > 90.0 - maxZenith
     if useGreytime:
-        moonaltazs = get_body("moon", Time(time, scale="utc")).transform_to(
-            AltAz(obstime=Time(time, scale="utc"), location=observatory)
-        )
         # Zenith and Moon angular distance mask
-        visible &= thisaltaz.separation(moonaltazs) > (90.0 - maxZenith) * u.deg
+        visible &= moon_separation > 90.0 - maxZenith
 
     # Positions of the candidate pointings in radecs
     candidates = np.flatnonzero(visible)
-    pix_ra = radecs.ra.value[candidates]
-    pix_dec = radecs.dec.value[candidates]
+    pix_ra = candidate_ra[candidates]
+    pix_dec = candidate_dec[candidates]
 
     # Optional user-defined constraints on the remaining candidate pointings
     if getattr(obspar, "userConstraints", None):

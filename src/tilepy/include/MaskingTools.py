@@ -39,7 +39,15 @@ from astropy.time import Time
 from numpy import ma
 from six.moves import configparser
 
-from ._fast import MARGIN, mark_covered, uncovered, unit_vectors, within_circle
+from ._fast import (
+    MARGIN,
+    horizon_coordinates,
+    mark_covered,
+    pixel_grid,
+    uncovered,
+    unit_vectors,
+    within_circle,
+)
 from .PointingTools import GetSatelliteTime, Tools
 from .UserConstraints import EvaluateUserConstraints
 
@@ -78,23 +86,22 @@ def ZenithAngleCut(prob, is_nested, time, obspar):
     minMoonSourceSeparation = obspar.minMoonSourceSeparation
     useGreytime = obspar.useGreytime
 
-    frame = co.AltAz(obstime=time, location=observatory)
     pprob = prob
 
-    mzenith = hp.ma(pprob)
-    maskzenith = np.zeros(hp.nside2npix(nside), dtype=bool)
-
-    pixel_theta, pixel_phi = hp.pix2ang(
-        nside, np.arange(hp.nside2npix(nside)), nest=is_nested
+    # Altitude of every pixel and, in grey time, its distance to the Moon.
+    # Exact where it matters, i.e. next to the cuts (see horizon_coordinates).
+    ra, dec, xyz = pixel_grid(nside, is_nested)
+    alt, separations = horizon_coordinates(
+        ra,
+        dec,
+        xyz,
+        time,
+        observatory,
+        90.0 - maxZenith,
+        minMoonSourceSeparation if useGreytime else None,
     )
-    ra = np.rad2deg(pixel_phi)
-    dec = np.rad2deg(0.5 * np.pi - pixel_theta)
-    targetCoord_map = co.SkyCoord(ra, dec, frame="icrs", unit=(u.deg, u.deg))
-    altaz_map = targetCoord_map.transform_to(frame)
-    maskzenith[altaz_map.alt.value < 90.0 - maxZenith] = 1
-    mzenith.mask = maskzenith
 
-    yprob = ma.masked_array(pprob, mzenith.mask)
+    yprob = ma.masked_array(pprob, alt < 90.0 - maxZenith)
 
     if np.sum(yprob) < minProbcut:
         ObsBool = False
@@ -102,15 +109,7 @@ def ZenithAngleCut(prob, is_nested, time, obspar):
         ObsBool = True
 
     if useGreytime and ObsBool:
-        moonaltazs = get_body("moon", Time(time, scale="utc")).transform_to(
-            AltAz(obstime=Time(time, scale="utc"), location=observatory)
-        )
-        separations = altaz_map.separation(moonaltazs)
-        mask_moonDistance = np.zeros(hp.nside2npix(nside), dtype=bool)
-        mask_moonDistance[separations < minMoonSourceSeparation * u.deg] = 1
-        mzenith = hp.ma(pprob)
-        mzenith.mask = mask_moonDistance
-        yprob = ma.masked_array(pprob, mzenith.mask)
+        yprob = ma.masked_array(pprob, separations < minMoonSourceSeparation)
 
         if np.sum(yprob) < minProbcut:
             ObsBool = False
