@@ -61,11 +61,11 @@ moonDown = {moonDown}
 EarthDown = {EarthDown}
 moonGrey = 65
 moonPhase = 60
-minMoonSourceSeparation = 30
-maxMoonSourceSeparation = 145
+minMoonSourceSeparation = {minMoonSourceSeparation}
+maxMoonSourceSeparation = {maxMoonSourceSeparation}
 SAAThreshold = {SAAThreshold}
 [operations]
-maxZenith = 70
+maxZenith = {maxZenith}
 FOV = {FOV}
 maxRuns = {maxRuns}
 maxNights = 1
@@ -103,7 +103,10 @@ CONFIG_DEFAULTS = {
     "sunDown": -18,
     "moonDown": -0.5,
     "EarthDown": 28,
+    "minMoonSourceSeparation": 30,
+    "maxMoonSourceSeparation": 145,
     "SAAThreshold": 25000,
+    "maxZenith": 70,
     "FOV": 2.0,
     "maxRuns": 20,
     "duration": 15,

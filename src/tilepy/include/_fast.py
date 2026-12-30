@@ -40,12 +40,14 @@ __all__ = [
     "horizon_coordinates",
     "mark_covered",
     "moon_position",
+    "moon_separation_limits",
     "pairs_closer_than",
     "pixel_grid",
     "separation_deg",
     "sums_in_circles",
     "uncovered",
     "unit_vectors",
+    "visible_from_ground",
     "within_circle",
     "zenith_direction",
 ]
@@ -240,7 +242,7 @@ def moon_position(time, location):
     return _sky_cached("moon", time, location, compute)
 
 
-def horizon_coordinates(lon, lat, xyz, time, location, alt_cut, moon_cut=None):
+def horizon_coordinates(lon, lat, xyz, time, location, alt_cut=None, moon_cuts=None):
     """
     Altitude, and separation from the Moon, of many ICRS positions.
 
@@ -249,7 +251,7 @@ def horizon_coordinates(lon, lat, xyz, time, location, alt_cut, moon_cut=None):
     selection only the positions close to the cut need it: here the altitude
     is the angle to the direction of the zenith in ICRS, good to 42 arcsec,
     and astropy is used for the positions within `BAND` of a cut. Comparing
-    the result with ``alt_cut`` (and ``moon_cut``) therefore selects exactly
+    the result with ``alt_cut`` (and ``moon_cuts``) therefore selects exactly
     the positions that astropy selects.
 
     Parameters
@@ -262,27 +264,31 @@ def horizon_coordinates(lon, lat, xyz, time, location, alt_cut, moon_cut=None):
         Time of the observation.
     location : astropy.coordinates.EarthLocation
         Position of the observatory.
-    alt_cut : float
+    alt_cut : float, optional
         Altitude, in degrees, the result will be compared with.
-    moon_cut : float, optional
-        Separation from the Moon, in degrees, the result will be compared
-        with. Without it the separation is not computed.
+    moon_cuts : float or sequence of float, optional
+        Separations from the Moon, in degrees, the result will be compared
+        with. Without them the separation is not computed.
 
     Returns
     -------
     alt : numpy.ndarray
         Altitude in degrees.
     separation : numpy.ndarray or None
-        Separation from the Moon in degrees, or None without ``moon_cut``.
+        Separation from the Moon in degrees, or None without ``moon_cuts``.
     """
     alt = np.arcsin(np.clip(xyz @ zenith_direction(time, location), -1.0, 1.0)) * _RAD
-    near = np.abs(alt - alt_cut) < BAND
+    if alt_cut is None:
+        near = np.zeros(alt.shape, dtype=bool)
+    else:
+        near = np.abs(alt - alt_cut) < BAND
 
     separation = None
-    if moon_cut is not None:
+    if moon_cuts is not None:
         moon, direction = moon_position(time, location)
         separation = np.arccos(np.clip(xyz @ direction, -1.0, 1.0)) * _RAD
-        near |= np.abs(separation - moon_cut) < BAND
+        for moon_cut in np.atleast_1d(moon_cuts):
+            near |= np.abs(separation - moon_cut) < BAND
 
     near = np.flatnonzero(near)
     if near.size:
@@ -294,6 +300,72 @@ def horizon_coordinates(lon, lat, xyz, time, location, alt_cut, moon_cut=None):
             separation[near] = exact.separation(moon).deg
 
     return alt, separation
+
+
+def moon_separation_limits(time, obspar):
+    """
+    Range of distances to the Moon in which ``obspar`` allows to observe.
+
+    The Moon restricts the pointing directions while it is above
+    ``obspar.moonDown``: the distance then has to be between
+    ``obspar.minMoonSourceSeparation`` and ``obspar.maxMoonSourceSeparation``.
+    These are the conditions `RankingObservationTimes.VisibilityWindow`
+    applies to grey time. Whether the observatory observes in grey time at
+    all (``obspar.useGreytime``) is for the caller to check.
+
+    Returns
+    -------
+    tuple of float or None
+        Smallest and largest allowed distance in degrees, or None when the
+        Moon is down and any direction is allowed.
+    """
+    moon_down = getattr(obspar, "moonDown", None)
+    if moon_down is not None:
+        moon, _ = moon_position(time, obspar.location)
+        if moon.alt.deg <= moon_down:
+            return None
+    smallest = getattr(obspar, "minMoonSourceSeparation", None)
+    largest = getattr(obspar, "maxMoonSourceSeparation", None)
+    return (
+        0.0 if smallest is None else float(smallest),
+        360.0 if largest is None else float(largest),
+    )
+
+
+def visible_from_ground(lon, lat, xyz, time, obspar):
+    """
+    Which positions an observatory on the ground can point to at ``time``.
+
+    A position has to be above the altitude given by ``obspar.maxZenith``
+    and, if the observatory observes in grey time while the Moon is up, in
+    the allowed range of distances to the Moon (`moon_separation_limits`).
+    The selection is the one astropy gives (see `horizon_coordinates`).
+
+    Parameters
+    ----------
+    lon, lat : numpy.ndarray
+        ICRS right ascension and declination, in degrees.
+    xyz : numpy.ndarray
+        Their unit vectors, of shape (N, 3) (see `unit_vectors`).
+    time : datetime.datetime or astropy.time.Time
+        Time of the observation.
+    obspar : ObservationParameters
+        Site and visibility parameters.
+
+    Returns
+    -------
+    numpy.ndarray
+        Boolean array, True for the positions that can be observed.
+    """
+    min_altitude = 90.0 - obspar.maxZenith
+    limits = moon_separation_limits(time, obspar) if obspar.useGreytime else None
+    alt, separation = horizon_coordinates(
+        lon, lat, xyz, time, obspar.location, min_altitude, limits
+    )
+    visible = alt > min_altitude
+    if limits is not None:
+        visible &= (separation > limits[0]) & (separation < limits[1])
+    return visible
 
 
 @functools.lru_cache(maxsize=4)

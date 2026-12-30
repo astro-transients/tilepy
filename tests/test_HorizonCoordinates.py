@@ -139,7 +139,7 @@ def test_zenith_and_moon_are_computed_once_per_time_and_site(monkeypatch):
 
 
 def zenith_angle_cut_with_astropy(prob, is_nested, time, obspar):
-    """ZenithAngleCut as it was before horizon_coordinates."""
+    """ZenithAngleCut in dark time, with a transformation of every pixel."""
     nside = obspar.reducedNside
     frame = AltAz(obstime=time, location=obspar.location)
     theta, phi = hp.pix2ang(nside, np.arange(hp.nside2npix(nside)), nest=is_nested)
@@ -148,23 +148,13 @@ def zenith_angle_cut_with_astropy(prob, is_nested, time, obspar):
     )
     altaz = coords.transform_to(frame)
     yprob = ma.masked_array(prob, altaz.alt.value < 90.0 - obspar.maxZenith)
-    observable = not np.sum(yprob) < obspar.minProbcut
-    if obspar.useGreytime and observable:
-        moon = get_body("moon", Time(time, scale="utc")).transform_to(
-            AltAz(obstime=Time(time, scale="utc"), location=obspar.location)
-        )
-        yprob = ma.masked_array(
-            prob, altaz.separation(moon) < obspar.minMoonSourceSeparation * u.deg
-        )
-        observable = not np.sum(yprob) < obspar.minProbcut
-    return observable, yprob
+    return not np.sum(yprob) < obspar.minProbcut, yprob
 
 
-@pytest.mark.parametrize("grey", [False, True], ids=["dark", "grey"])
 @pytest.mark.parametrize("is_nested", [True, False], ids=["nested", "ring"])
-def test_zenith_angle_cut_is_unchanged(grey, is_nested):
+def test_zenith_angle_cut_is_unchanged(is_nested):
     # A localisation region of 10 deg around RA 240, Dec 20, which rises and
-    # sets for the site
+    # sets for the site. Grey time is tested in test_GreyTimeMasks.py.
     ra, dec, _ = pixel_grid(NSIDE, is_nested)
     distance = SkyCoord(ra, dec, unit="deg").separation(SkyCoord(240, 20, unit="deg"))
     prob = np.exp(-0.5 * (distance.deg / 10.0) ** 2)
@@ -174,8 +164,7 @@ def test_zenith_angle_cut_is_unchanged(grey, is_nested):
         minProbcut=0.5,
         maxZenith=60,
         location=EarthLocation(lat=28.75 * u.deg, lon=-17.5 * u.deg, height=2200 * u.m),
-        minMoonSourceSeparation=30,
-        useGreytime=grey,
+        useGreytime=False,
     )
 
     outcomes = set()

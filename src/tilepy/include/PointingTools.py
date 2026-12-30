@@ -50,12 +50,12 @@ from skyfield.jpllib import SpiceKernel
 from ._fast import (
     CoveredPixels,
     FoVSumCache,
-    horizon_coordinates,
     mark_covered,
     separation_deg,
     sums_in_circles,
     uncovered,
     unit_vectors,
+    visible_from_ground,
 )
 from .UserConstraints import EvaluateUserConstraints
 
@@ -1501,30 +1501,19 @@ def ComputeProbability2D(
     reducedNside = obspar.reducedNside
     HRnside = obspar.HRnside
     minProbcut = obspar.minProbcut
-    observatory = obspar.location
-    maxZenith = obspar.maxZenith
     radius = obspar.FOV
-    useGreytime = obspar.useGreytime
     plot = obspar.doPlot
 
-    # Altitude of the candidates and, in grey time, their distance to the
-    # Moon. Exact next to the cuts (see horizon_coordinates).
+    # Zenith angle mask and, in grey time with the Moon up, Moon angular
+    # distance mask. Exact next to the cuts (see horizon_coordinates).
     candidate_ra, candidate_dec = radecs.ra.value, radecs.dec.value
-    alt, moon_separation = horizon_coordinates(
+    visible = visible_from_ground(
         candidate_ra,
         candidate_dec,
         unit_vectors(candidate_ra, candidate_dec),
         time,
-        observatory,
-        90.0 - maxZenith,
-        (90.0 - maxZenith) if useGreytime else None,
+        obspar,
     )
-
-    # Zenith angle mask
-    visible = alt > 90.0 - maxZenith
-    if useGreytime:
-        # Zenith and Moon angular distance mask
-        visible &= moon_separation > 90.0 - maxZenith
 
     # Positions of the candidate pointings in radecs
     candidates = np.flatnonzero(visible)

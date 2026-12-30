@@ -358,9 +358,10 @@ class ObservationParameters:
         self.minMoonSourceSeparation = float(
             parser.get(section, "minmoonsourceseparation", fallback=0)
         )  # Separation in degrees
+        # Max separation in degrees; without it there is no upper limit
         self.maxMoonSourceSeparation = float(
-            parser.get(section, "maxmoonsourceseparation", fallback=0)
-        )  # Max separation in degrees
+            parser.get(section, "maxmoonsourceseparation", fallback=360)
+        )
         self.SAAThreshold = float(parser.get(section, "SAAThreshold", fallback=0))
         # Optional: only set when present, constraints set in python are kept
         if parser.has_option(section, "userConstraints"):

@@ -41,9 +41,11 @@ from ._fast import (
     MARGIN,
     horizon_coordinates,
     mark_covered,
+    moon_separation_limits,
     pixel_grid,
     uncovered,
     unit_vectors,
+    visible_from_ground,
     within_circle,
 )
 from .PointingTools import GetSatelliteTime, Tools
@@ -70,44 +72,29 @@ logger.setLevel(logging.INFO)
 
 def ZenithAngleCut(prob, is_nested, time, obspar):
     """
-    Mask in the pixels with zenith angle larger than the max Zenith cut
+    Mask the pixels that cannot be observed at ``time``: those with a zenith
+    angle larger than ``obspar.maxZenith`` and, if grey time is used and the
+    Moon is up, those closer to the Moon than
+    ``obspar.minMoonSourceSeparation`` or further from it than
+    ``obspar.maxMoonSourceSeparation``.
+
+    Returns
+    -------
+    ObsBool : bool
+        Whether the probability left is at least ``obspar.minProbcut``.
+    yprob : numpy.ma.MaskedArray
+        The map with the pixels that cannot be observed masked.
     """
     nside = obspar.reducedNside
     minProbcut = obspar.minProbcut
-    maxZenith = obspar.maxZenith
-    observatory = obspar.location
-    minMoonSourceSeparation = obspar.minMoonSourceSeparation
-    useGreytime = obspar.useGreytime
 
     pprob = prob
 
-    # Altitude of every pixel and, in grey time, its distance to the Moon.
-    # Exact where it matters, i.e. next to the cuts (see horizon_coordinates).
+    # Exact where it matters, i.e. next to the cuts (see horizon_coordinates)
     ra, dec, xyz = pixel_grid(nside, is_nested)
-    alt, separations = horizon_coordinates(
-        ra,
-        dec,
-        xyz,
-        time,
-        observatory,
-        90.0 - maxZenith,
-        minMoonSourceSeparation if useGreytime else None,
-    )
+    yprob = ma.masked_array(pprob, ~visible_from_ground(ra, dec, xyz, time, obspar))
 
-    yprob = ma.masked_array(pprob, alt < 90.0 - maxZenith)
-
-    if np.sum(yprob) < minProbcut:
-        ObsBool = False
-    else:
-        ObsBool = True
-
-    if useGreytime and ObsBool:
-        yprob = ma.masked_array(pprob, separations < minMoonSourceSeparation)
-
-        if np.sum(yprob) < minProbcut:
-            ObsBool = False
-        else:
-            ObsBool = True
+    ObsBool = not np.sum(yprob) < minProbcut
 
     return ObsBool, yprob
 
@@ -244,19 +231,23 @@ def FulfillsRequirement(theseGals, obspar, UsePix, time=None):
 
 
 def FulfillsRequirementGreyObservations(time, theseGals, obspar):
-    observatory = obspar.location
-    minMoonSourceSeparation = obspar.minMoonSourceSeparation
-    targetCoord = co.SkyCoord(
-        theseGals["RAJ2000"], theseGals["DEJ2000"], frame="icrs", unit=(u.deg, u.deg)
-    )
-    frame = co.AltAz(obstime=time, location=observatory)
-    moonaltazs = get_body("moon", Time(time, scale="utc")).transform_to(frame)
+    """
+    Galaxies at an allowed distance from the Moon at ``time``: between
+    ``obspar.minMoonSourceSeparation`` and ``obspar.maxMoonSourceSeparation``
+    while the Moon is above ``obspar.moonDown``, all of them otherwise.
+    """
+    limits = moon_separation_limits(time, obspar)
+    if limits is None:
+        return np.ones(len(theseGals), dtype=bool)
 
-    altaz_map = targetCoord.transform_to(frame)
-    separations = altaz_map.separation(moonaltazs)
+    ra = np.asarray(theseGals["RAJ2000"], dtype=float)
+    dec = np.asarray(theseGals["DEJ2000"], dtype=float)
+    _, separations = horizon_coordinates(
+        ra, dec, unit_vectors(ra, dec), time, obspar.location, moon_cuts=limits
+    )
 
     # Mask
-    greymask = separations > minMoonSourceSeparation * u.deg
+    greymask = (separations > limits[0]) & (separations < limits[1])
     return greymask
 
 
