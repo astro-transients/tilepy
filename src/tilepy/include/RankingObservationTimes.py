@@ -23,7 +23,6 @@
 
 import datetime
 import logging
-import re
 from collections import namedtuple
 from pathlib import Path
 
@@ -1041,17 +1040,6 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
         # Save the plot
         plt.savefig(f"{output_dir_rank}/Ranking_BeforeOptimization.png")
         plt.close()
-
-
-def read_ranked_pointings(file_path):
-    ranked_pointings = []
-    with open(file_path, "r") as file:
-        for line in file:
-            match = re.search(r"Rank\s+\d+:\s+(?P<info>\{.*\})", line)
-            if match:
-                entry = eval(match.group("info"))  # Turn string dict into actual dict
-                ranked_pointings.append(entry)
-    return ranked_pointings
 
 
 def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
