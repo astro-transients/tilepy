@@ -404,12 +404,6 @@ class Tools:
         return Tools._TrustingSun(Tools.IsGreyness, obsTime, obspar)
 
     @classmethod
-    def UTCtoNamibia(cls, UTCtime):
-        TimezonesDifference = datetime.timedelta(hours=2)
-        NamibianTime = UTCtime + TimezonesDifference
-        return NamibianTime
-
-    @classmethod
     def CheckWindow(cls, time, obspar):
         MinimalWindowDuration = datetime.timedelta(minutes=obspar.minDuration)
         if (Tools.IsDarkness(time, obspar) is True) and (
@@ -1034,15 +1028,6 @@ class Observer:
                 + np.arange(nb_observation_run) * self.run_duration
             )
         return run_start_time
-
-    def get_excluded_constraint_time_interval(excluded_time_windows):
-        excluded = []
-        if len(excluded_time_windows):
-            for items in excluded_time_windows:
-                excluded.append(
-                    [datetime.datetime.fromisoformat(item + "+00:00") for item in items]
-                )
-        return excluded
 
     def get_sun_constraint_time_interval(
         self, start_time, stop_time, nb_observation_night
@@ -2718,30 +2703,6 @@ def FillSummary(
 
 
 class NextWindowTools:
-    @classmethod
-    def CheckWindowCreateArray(cls, time, obsSite, WindowDurations):
-        FullWindow = datetime.timedelta(seconds=np.float64(WindowDurations[-1]))
-        if (Tools.IsDarkness(time, obsSite) is True) and (
-            Tools.IsDarkness(time + FullWindow, obsSite) is True
-        ):
-            LastItem = len(WindowDurations)
-        else:
-            logger.info("Window is smaller")
-            for i in range(len(WindowDurations)):
-                if Tools.IsDarkness(
-                    time + datetime.timedelta(minutes=np.float64(WindowDurations[-i])),
-                    obsSite,
-                ):
-                    LastItem = len(WindowDurations) - i
-        cumsumWindow = np.cumsum(WindowDurations)
-        arr = np.array(
-            [
-                time + datetime.timedelta(seconds=np.float64(cumsumWindow[j]))
-                for j in range(LastItem)
-            ]
-        )
-        return arr
-
     @classmethod
     def _NextWindow(cls, condition, time, obspar):
         """
