@@ -990,11 +990,10 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
     This mid-level function is called by Nobs Tiling functions to determine the first available observation
     time for each observatory and whether each observatory can observe on the same night.
 
-    An observatory on the ground can start at ``ObservationTime0`` if it is dark
-    (or grey time, if it uses it) then and still ``minDuration`` later. Otherwise
-    it starts at the first time of the following 24 hours at which it is dark
-    (or grey time), and it is left out if there is no such time. An observatory
-    in space starts at ``ObservationTime0``.
+    An observatory on the ground can start when it is dark (or grey time, if it
+    uses it) and still ``minDuration`` later. It starts at the first such time
+    of the 24 hours that follow ``ObservationTime0``, and it is left out if
+    there is none. An observatory in space starts at ``ObservationTime0``.
 
     Parameters
     ----------
@@ -1032,19 +1031,11 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
         if obspar.base == "space":
             start = obs_time
         elif obspar.useGreytime:
-            if Tools.CheckWindowGrey(obs_time, obspar):
-                start = obs_time
-            else:
-                start = NextWindowTools.NextObservationWindowGrey(
-                    time=obs_time, obspar=obspar
-                )
+            start = NextWindowTools.NextObservationWindowGrey(
+                time=obs_time, obspar=obspar
+            )
         else:
-            if Tools.CheckWindow(obs_time, obspar):
-                start = obs_time
-            else:
-                start = NextWindowTools.NextObservationWindow(
-                    time=obs_time, obspar=obspar
-                )
+            start = NextWindowTools.NextObservationWindow(time=obs_time, obspar=obspar)
 
         if start is False:
             logger.info(

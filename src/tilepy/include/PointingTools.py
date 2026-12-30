@@ -2708,10 +2708,10 @@ class NextWindowTools:
         """
         Return the first time from ``time`` at which ``condition`` is fulfilled.
 
-        The condition is ``Tools.IsDarkness`` or ``Tools.IsGreyness``. The 24
-        hours that follow ``time`` are searched in steps of one minute and the
-        start of the window is then located to the second. Returns False if
-        the condition is not fulfilled within 24 hours.
+        The condition is ``Tools.CheckWindow`` or ``Tools.CheckWindowGrey``. The
+        24 hours that follow ``time`` are searched in steps of one minute and
+        the start of the window is then located to the second. Returns False
+        if the condition is not fulfilled within 24 hours.
         """
         if condition(time, obspar):
             return time
@@ -2733,7 +2733,11 @@ class NextWindowTools:
     @classmethod
     def NextObservationWindow(cls, time, obspar):
         """
-        Return the first time from ``time`` at which it is dark at the observatory.
+        Return the first time from ``time`` at which a dark window is open.
+
+        A window is open when it is dark and still dark ``obspar.minDuration``
+        later (``Tools.CheckWindow``): the end of a night is left to the next
+        one if less than that remains.
 
         Parameters
         ----------
@@ -2745,21 +2749,21 @@ class NextWindowTools:
         Returns
         -------
         datetime.datetime or bool
-            ``time`` if ``Tools.IsDarkness`` is fulfilled then, otherwise the
-            first second within the next 24 hours at which it is. False if
-            it is not dark at any time of these 24 hours.
+            ``time`` if a window is open then, otherwise the first second
+            within the next 24 hours at which one is. False if there is none
+            in these 24 hours.
 
         """
-        return NextWindowTools._NextWindow(Tools.IsDarkness, time, obspar)
+        return NextWindowTools._NextWindow(Tools.CheckWindow, time, obspar)
 
     @classmethod
     def NextObservationWindowGrey(cls, time, obspar):
         """
-        Return the first time from ``time`` of dark or grey time at the observatory.
+        Return the first time from ``time`` at which a dark or grey window is open.
 
-        Same as ``NextObservationWindow`` for the conditions of ``Tools.IsGreyness``.
+        Same as ``NextObservationWindow`` with ``Tools.CheckWindowGrey``.
         """
-        return NextWindowTools._NextWindow(Tools.IsGreyness, time, obspar)
+        return NextWindowTools._NextWindow(Tools.CheckWindowGrey, time, obspar)
 
     @classmethod
     def AddRunDuration_to_StartingTime(cls, obspar):

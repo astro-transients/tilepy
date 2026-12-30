@@ -2,8 +2,8 @@
 
 ``NextWindowTools.NextObservationWindow`` (dark time) and
 ``NextObservationWindowGrey`` (dark or grey time) give the first time from the
-requested one at which an observatory can observe, ``ObservationStartperObs``
-calls them for the observatories that cannot start right away.
+requested one at which an observatory can observe for ``minDuration`` (10
+minutes here), ``ObservationStartperObs`` calls them for each observatory.
 """
 
 import datetime
@@ -70,7 +70,8 @@ def assert_first_time(condition, time, start, obspar):
         checked -= step * SECOND
 
 
-# Site, requested time, first dark time (None if there is none within 24 h)
+# Site, requested time, start of the first dark window (None if there is none
+# within 24 h)
 DARK_CASES = [
     # Afternoon at a site west of Greenwich: the UTC hour of the request is
     # smaller than the hour of the previous sunrise
@@ -84,9 +85,16 @@ DARK_CASES = [
     ("EAST", "2024-06-16 07:00:00", "2024-06-16 16:09:53"),
     # Daytime at a site close to Greenwich
     ("SITE-A", "2024-07-05 18:00:00", "2024-07-05 21:45:27"),
-    # Already dark, also two minutes before dawn
+    # Already dark, also 10 min 20 s before dawn
     ("SITE-A", "2024-07-06 00:00:00", "2024-07-06 00:00:00"),
-    ("SITE-A", "2024-06-16 04:35:00", "2024-06-16 04:35:00"),
+    ("SITE-A", "2024-07-06 04:34:00", "2024-07-06 04:34:00"),
+    # Dark for 6 more minutes: next evening
+    ("SITE-A", "2024-07-06 04:38:00", "2024-07-06 21:45:11"),
+    # Dark for 2 more minutes: next night, once the Moon has set
+    ("SITE-A", "2024-06-16 04:35:00", "2024-06-17 02:43:14"),
+    # The Moon rises in 4 minutes: next evening, before it rises again
+    ("SITE-A", "2024-06-28 00:30:00", "2024-06-28 21:46:24"),
+    ("SITE-A", "2024-06-28 00:20:00", "2024-06-28 00:20:00"),
     # Midnight Sun
     ("POLAR", "2024-06-21 12:00:00", None),
     # Full Moon, up all night
@@ -103,6 +111,9 @@ GREY_CASES = [
     ("BAJA", "2024-06-15 06:40:00", "2024-06-15 08:27:43"),
     ("BAJA", "2024-06-16 02:30:00", "2024-06-16 08:52:58"),
     ("EAST", "2024-06-16 07:00:00", "2024-06-16 16:09:53"),
+    # 6 and 7 more minutes before dawn: next evening, or once the Moon has set
+    ("SITE-A", "2024-07-06 04:38:00", "2024-07-06 21:45:11"),
+    ("SITE-A", "2024-06-15 04:30:00", "2024-06-16 02:15:30"),
     ("POLAR", "2024-06-21 12:00:00", None),
     ("SITE-A", "2024-06-21 12:00:00", None),
 ]
@@ -124,7 +135,8 @@ def test_next_dark_window(obspars, site, requested, expected):
         )
     else:
         assert start == utc(expected)
-        assert_first_time(Tools.IsDarkness, time, start, obspar)
+        assert Tools.IsDarkness(start, obspar) is True
+        assert_first_time(Tools.CheckWindow, time, start, obspar)
 
 
 @pytest.mark.parametrize(("site", "requested", "expected"), GREY_CASES)
@@ -142,7 +154,8 @@ def test_next_grey_window(obspars, site, requested, expected):
         )
     else:
         assert start == utc(expected)
-        assert_first_time(Tools.IsGreyness, time, start, obspar)
+        assert Tools.IsGreyness(start, obspar) is True
+        assert_first_time(Tools.CheckWindowGrey, time, start, obspar)
 
 
 def test_requested_time_is_returned_as_it_is(obspars):
@@ -226,7 +239,7 @@ def test_one_flag_per_observatory_that_takes_part(obspars):
 # ---------------------------------------------------------------------------
 
 
-def schedule(inputs, tmp_path, is3D, order):
+def schedule(inputs, tmp_path, is3D, order, start=NEW_MOON):
     """Times of the pointings of each site, for three runs per site."""
     common = {"algorithm": "3D", "minProbcut": 0.01} if is3D else {}
     obspars = [
@@ -235,7 +248,7 @@ def schedule(inputs, tmp_path, is3D, order):
             inputs.map3d if is3D else inputs.map2d,
             tmp_path,
             inputs.galaxies if is3D else None,
-            obs_time=datetime.datetime(2024, 7, 6, 2, 30, 0),
+            obs_time=utc(start).replace(tzinfo=None),
         )
         for site in order
     ]
@@ -300,4 +313,19 @@ def test_observatory_without_night_does_not_block_the_others(
         "2024-07-06 02:30:00",
         "2024-07-06 02:45:00",
         "2024-07-06 03:00:00",
+    ]
+
+
+@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
+def test_no_pointing_in_the_last_minutes_of_the_night(inputs, tmp_path, is3D):
+    """
+    Dark for 6 more minutes at SITE-A, where a window lasts 10 minutes at least
+    and a run 15: the runs are those of the next evening.
+    """
+    times = schedule(inputs, tmp_path, is3D, ("SITE-A",), start="2024-07-06 04:38:00")
+
+    assert times["SITE-A"] == [
+        "2024-07-06 21:45:11",
+        "2024-07-06 22:00:11",
+        "2024-07-06 22:15:11",
     ]
