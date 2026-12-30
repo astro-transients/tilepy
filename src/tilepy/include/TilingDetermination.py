@@ -990,96 +990,75 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
     This mid-level function is called by Nobs Tiling functions to determine the first available observation
     time for each observatory and whether each observatory can observe on the same night.
 
+    An observatory on the ground can start at ``ObservationTime0`` if it is dark
+    (or grey time, if it uses it) then and still ``minDuration`` later. Otherwise
+    it starts at the first time of the following 24 hours at which it is dark
+    (or grey time), and it is left out if there is no such time. An observatory
+    in space starts at ``ObservationTime0``.
+
     Parameters
     ----------
     obsparameters : list of ObservationParameters
         A list of sets of parameters for each observatory needed to launch the tiling scheduler.
-    ObservationTime0 : sr
-        The desired start time for scheduling to begin.
+    ObservationTime0 : datetime.datetime
+        The desired start time for scheduling to begin. UTC is assumed if it has no timezone.
 
     Returns
     -------
     obs_time : datetime
-        The current observation time, possibly adjusted.
+        The desired start time, with the UTC timezone.
     SameNight : numpy.ndarray of bool
         An array indicating whether each observatory is available for observation on the same night.
-    NewActiveObs : list of ObservationParameters
-        A list of observatories that are available to observe.
+    NewActiveObs : numpy.ndarray of ObservationParameters
+        The observatories that are available to observe, sorted by their first observation time.
     NewActiveObsStart : numpy.ndarray of datetime
-        A sorted list of the first available observation times for each observatory.
+        The sorted first observation times of these observatories.
 
     """
 
     logger.info(f"ObservationTime0: {ObservationTime0}")
 
     logger.info(f"obsparameters: {len(obsparameters)}")
-    # Finding the start time for each observatory and checking if it's now
-    FirstDark = np.full(len(obsparameters), False, dtype=bool)
-    FirstDark_Flag = np.full(len(obsparameters), False, dtype=bool)
-    # print(len(ObsFirstTime))
     obs_time = ObservationTime0
     if obs_time.tzinfo is None:
         obs_time = utc.localize(obs_time)
-    ObsFirstTime = []
 
-    for j, obspar1 in enumerate(obsparameters):
-        if obspar1.base == "space":
-            dark_at_start = True
-            FirstDark[j] = dark_at_start
-
-        else:
-            dark_at_start = False
-
-            if obspar1.useGreytime:
-                dark_at_start = Tools.CheckWindowGrey(obs_time, obspar1)
-            if not obspar1.useGreytime:
-                dark_at_start = Tools.CheckWindow(obs_time, obspar1)
-            FirstDark[j] = dark_at_start
-
-        # THIS WILL CREATE A DATETIME OBJECT WITH IN THE FORM XX+00:00 WITH NO DOTS
-        if FirstDark[j]:
-            FirstDark_Flag[j] = True
-            if obs_time.tzinfo is None:
-                obs_time = utc.localize(obs_time)
-            ObsFirstTime.append(obs_time)
-        else:  # THIS WILL CREATE A DATETIME OBJECT WITH IN THE FORM .XX+00:00
-            if obspar1.useGreytime:
-                ObsFirstTime1 = NextWindowTools.NextObservationWindowGrey(
-                    time=obs_time, obspar=obspar1
-                )
-                ObsFirstTime.append(ObsFirstTime1)
-            if not obspar1.useGreytime:
-                ObsFirstTime1 = NextWindowTools.NextObservationWindow(
-                    time=obs_time, obspar=obspar1
-                )
-                ObsFirstTime.append(ObsFirstTime1)
-            if ObsFirstTime1:
-                if ObsFirstTime1.tzinfo is None:
-                    ObsFirstTime1 = utc.localize(ObsFirstTime1)
-                if obs_time.tzinfo is None:
-                    obs_time = utc.localize(obs_time)
-                if ObsFirstTime1 < obs_time + datetime.timedelta(hours=24):
-                    FirstDark_Flag[j] = True
-
-    # Checking which observatories are available for observations and saving their start time
+    # Finding the start time for each observatory and checking if it's now
     ActiveObsStart = []
     ActiveObs = []
     SameNight = np.full(len(obsparameters), False, dtype=bool)
 
     for j, obspar in enumerate(obsparameters):
-        if FirstDark_Flag[j]:
-            if ObsFirstTime[j].tzinfo is None:
-                ObsFirstTime = utc.localize(ObsFirstTime[j])
-            ActiveObsStart.append(ObsFirstTime[j])
-            ActiveObs.append(obspar)
-            SameNight[j] = True
+        if obspar.base == "space":
+            start = obs_time
+        elif obspar.useGreytime:
+            if Tools.CheckWindowGrey(obs_time, obspar):
+                start = obs_time
+            else:
+                start = NextWindowTools.NextObservationWindowGrey(
+                    time=obs_time, obspar=obspar
+                )
+        else:
+            if Tools.CheckWindow(obs_time, obspar):
+                start = obs_time
+            else:
+                start = NextWindowTools.NextObservationWindow(
+                    time=obs_time, obspar=obspar
+                )
 
-    # Sorting observatories according to their first obsevation time available
-    NewActiveObsStart = np.sort(ActiveObsStart)
-    NewActiveObs = ActiveObs
-    ind = np.argsort(ActiveObsStart)
-    ind = np.array(ind)
-    NewActiveObs = np.take(ActiveObs, ind)
+        if start is False:
+            logger.info(
+                f"{obspar.obs_name} cannot observe within 24 hours of {obs_time}"
+            )
+            continue
+        ActiveObsStart.append(start)
+        ActiveObs.append(obspar)
+        SameNight[j] = True
+
+    # Sorting observatories according to their first observation time available
+    ind = np.argsort(ActiveObsStart, kind="stable")
+    NewActiveObsStart = np.array(ActiveObsStart, dtype=object)[ind]
+    NewActiveObs = np.array(ActiveObs, dtype=object)[ind]
 
     return obs_time, SameNight, NewActiveObs, NewActiveObsStart
 

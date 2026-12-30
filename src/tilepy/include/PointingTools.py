@@ -2702,47 +2702,62 @@ class NextWindowTools:
         return arr
 
     @classmethod
+    def _NextWindow(cls, condition, time, obspar):
+        """
+        Return the first time from ``time`` at which ``condition`` is fulfilled.
+
+        The condition is ``Tools.IsDarkness`` or ``Tools.IsGreyness``. The 24
+        hours that follow ``time`` are searched in steps of one minute and the
+        start of the window is then located to the second. Returns False if
+        the condition is not fulfilled within 24 hours.
+        """
+        if condition(time, obspar):
+            return time
+        step = 60
+        for offset in range(step, 24 * 3600, step):
+            if condition(time + datetime.timedelta(seconds=offset), obspar):
+                # Fulfilled at ``first`` seconds from ``time`` but not at ``last``
+                last, first = offset - step, offset
+                while first - last > 1:
+                    middle = (last + first) // 2
+                    if condition(time + datetime.timedelta(seconds=middle), obspar):
+                        first = middle
+                    else:
+                        last = middle
+                return time + datetime.timedelta(seconds=first)
+        logger.info("No window is found")
+        return False
+
+    @classmethod
     def NextObservationWindow(cls, time, obspar):
-        if (
-            Tools.NextSunset(time, obspar).hour
-            >= time.hour
-            >= Tools.PreviousSunrise(time, obspar).hour
-            and time.day == Tools.NextSunset(time, obspar).day
-        ):
-            time = Tools.NextSunset(time, obspar)
-            time = Tools.TrustingDarknessSun(time, obspar)
-        if Tools.IsDarkness(time, obspar) is True:
-            return time
-        elif (Tools.IsDarkness(time, obspar) is False) and (
-            Tools.IsDarkness(Tools.NextMoonset(time, obspar), obspar) is True
-        ):
-            time = Tools.NextMoonset(time, obspar)
-            return time
-        else:
-            logger.info("No window is found")
-            return False
+        """
+        Return the first time from ``time`` at which it is dark at the observatory.
+
+        Parameters
+        ----------
+        time : datetime.datetime
+            Earliest time of the observations (UTC).
+        obspar : ObservationParameters
+            Parameters of the observatory.
+
+        Returns
+        -------
+        datetime.datetime or bool
+            ``time`` if ``Tools.IsDarkness`` is fulfilled then, otherwise the
+            first second within the next 24 hours at which it is. False if
+            it is not dark at any time of these 24 hours.
+
+        """
+        return NextWindowTools._NextWindow(Tools.IsDarkness, time, obspar)
 
     @classmethod
     def NextObservationWindowGrey(cls, time, obspar):
-        if (
-            Tools.NextSunset(time, obspar).hour
-            >= time.hour
-            >= Tools.PreviousSunrise(time, obspar).hour
-            and time.day == Tools.NextSunset(time, obspar).day
-        ):
-            time = Tools.NextSunset(time, obspar)
-            # print('Sunset', time)
-            time = Tools.TrustingGreynessSun(time, obspar)
-            # print('Trusted', time)
-        if Tools.IsGreyness(time, obspar) is True:
-            return time
-        elif Tools.IsGreyness(time, obspar) is False:
-            time = Tools.TrustingGreynessSun(time, obspar)
-            # time=Tools.NextMoonset(time, obsSite)
-            return time
-        else:
-            logger.info("No window is found")
-            return False
+        """
+        Return the first time from ``time`` of dark or grey time at the observatory.
+
+        Same as ``NextObservationWindow`` for the conditions of ``Tools.IsGreyness``.
+        """
+        return NextWindowTools._NextWindow(Tools.IsGreyness, time, obspar)
 
     @classmethod
     def EndObservationWindow(cls, time, obsSite):
