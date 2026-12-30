@@ -845,6 +845,9 @@ class Observer:
             Earliest time to start observations. If no timezone is provided, UTC is assumed.
         nb_observation_night : int
             Number of observation nights.
+        excluded_time_windows : list, optional
+            Time windows without observations, as ``[start, stop]`` pairs
+            (see ``veto_time_interval``).
 
         Returns
         -------
@@ -879,49 +882,77 @@ class Observer:
             valid_time_interval = valid_time_interval_sun_moon
         return self.compute_run_start_time(valid_time_interval)
 
+    @staticmethod
+    def _as_utc_datetime(time):
+        """
+        Convert a time to a datetime.datetime in UTC.
+
+        ``time`` is a datetime.datetime, an astropy.time.Time or a string
+        that astropy can read, such as ``"2025-12-19 01:06:00"``. Times
+        without timezone are UTC.
+        """
+        if isinstance(time, str):
+            time = time.strip()
+        if not isinstance(time, datetime.datetime):
+            try:
+                time = Time(time, scale="utc").datetime
+            except ValueError as err:
+                raise ValueError(
+                    f"Cannot read {time!r} as a time, "
+                    "the expected format is e.g. '2025-12-19 01:06:00' (UTC)."
+                ) from err
+        if time.utcoffset() is None:
+            return time.replace(tzinfo=datetime.UTC)
+        return time.astimezone(datetime.UTC)
+
     def veto_time_interval(self, time_range_intervals, time_range_exclusion):
+        """
+        Remove the excluded time windows from the time intervals.
+
+        Parameters
+        ----------
+        time_range_intervals : list
+            The time intervals, as ``[start, stop]`` pairs.
+        time_range_exclusion : list
+            The time windows to remove, as ``[start, stop]`` pairs. They may
+            overlap and need not be sorted.
+
+        Returns
+        -------
+        list
+            The parts of the intervals that are outside of the excluded
+            windows, as ``[start, stop]`` pairs of datetime.datetime in UTC.
+
+        Notes
+        -----
+        Each time is a datetime.datetime, an astropy.time.Time or a string
+        such as ``"2025-12-19 01:06:00"``; times without timezone are UTC.
+
+        """
+        excluded = sorted(
+            [self._as_utc_datetime(window[0]), self._as_utc_datetime(window[1])]
+            for window in time_range_exclusion
+        )
+
         clean_range_interval = []
-
         for time_range in time_range_intervals:
-            tstart = Time(time_range[0], scale="utc")
-            tend = Time(time_range[1], scale="utc")
-            deltas = (
-                np.linspace(0, int((tend - tstart).sec), int((tend - tstart).sec))
-                * u.second
-            )
-            array_interval = tstart + deltas
-            for time_range_excluded in time_range_exclusion:
-                if array_interval.size:
-                    mask1 = array_interval <= time_range_excluded[0]
-                    mask2 = array_interval >= time_range_excluded[1]
-                    array_interval_masked1 = np.array([])
-                    array_interval_masked2 = np.array([])
-                    if mask1[0].size != 0:
-                        array_interval_masked1 = array_interval[mask1]
-                    if mask2[0].size != 0:
-                        array_interval_masked2 = array_interval[mask2]
+            # ``start`` moves to the end of each excluded window met
+            start = self._as_utc_datetime(time_range[0])
+            stop = self._as_utc_datetime(time_range[1])
+            nb_interval = len(clean_range_interval)
 
-                    array_interval = np.concatenate(
-                        (array_interval_masked1, array_interval_masked2)
-                    )
+            for excluded_start, excluded_stop in excluded:
+                if excluded_stop <= start or excluded_stop <= excluded_start:
+                    continue
+                if excluded_start >= stop:
+                    break
+                if excluded_start > start:
+                    clean_range_interval.append([start, excluded_start])
+                start = excluded_stop
+            if start < stop:
+                clean_range_interval.append([start, stop])
 
-            if array_interval.size:
-                diffs = np.array([item.sec for item in np.diff(array_interval)])
-                consecutive_intervals = np.split(
-                    array_interval, np.where(diffs > 1.2)[0] + 1
-                )
-                for num_consecutive in range(len(consecutive_intervals)):
-                    clean_range_interval.append(
-                        [
-                            consecutive_intervals[num_consecutive][0].datetime.replace(
-                                tzinfo=datetime.UTC
-                            ),
-                            consecutive_intervals[num_consecutive][-1].datetime.replace(
-                                tzinfo=datetime.UTC
-                            ),
-                        ]
-                    )
-            else:
+            if len(clean_range_interval) == nb_interval:
                 logger.info(
                     "No time interval survived after removing the vetoed time windows."
                 )
@@ -956,9 +987,10 @@ class Observer:
         # of the interval gets exhausted
         while i < n and j < m:
             # Determine if the intersection of the two currently selected intervals is valid
+            # (intervals that only share a bound have no time in common)
             left = max(time_range_1[i][0], time_range_2[j][0])
             right = min(time_range_1[i][1], time_range_2[j][1])
-            if left <= right:
+            if left < right:
                 intersection_time_intervals.append([left, right])
 
             # Move to the next interval for the youngest one
@@ -2779,21 +2811,54 @@ class NextWindowTools:
 
 def GetExcludedTimeWindows(vetoWindowsFile):
     """
-    The expected format of the file is like the following:
+    Read the time windows to exclude from the observations.
+
+    The file has one window per line, given by its start and its stop in UTC
+    separated by a comma. Empty lines and what follows a ``#`` are ignored::
+
         2025-12-19 00:01:00,2025-12-19 00:20:00
         2025-12-19 01:06:00,2025-12-19 04:34:00
+
+    Parameters
+    ----------
+    vetoWindowsFile : str
+        Path to the file.
+
+    Returns
+    -------
+    list
+        The ``[start, stop]`` pair of strings of each window.
+
+    Raises
+    ------
+    ValueError
+        If a line is not made of two times.
+
     """
     logger.info(f"Reading time windows to exclude from {vetoWindowsFile}")
-    tstarts, tstops = np.genfromtxt(
-        vetoWindowsFile,
-        dtype="str",
-        delimiter=",",
-        unpack=True,
-    )  # ra, dec in degrees
-    tstarts = np.atleast_1d(tstarts).tolist()
-    tstops = np.atleast_1d(tstops).tolist()
-
-    excluded_time_windows = [[tstart, tstop] for tstart, tstop in zip(tstarts, tstops)]
+    excluded_time_windows = []
+    with open(vetoWindowsFile) as f:
+        for number, line in enumerate(f, start=1):
+            line = line.split("#")[0].strip()
+            if not line:
+                continue
+            time_window = [item.strip() for item in line.split(",")]
+            try:
+                if len(time_window) != 2:
+                    raise ValueError("Expected 'start,stop'.")
+                tstart, tstop = map(Observer._as_utc_datetime, time_window)
+            except ValueError as err:
+                raise ValueError(
+                    f"{vetoWindowsFile}, line {number}: {line!r} is not a time window. "
+                    f"{err}"
+                ) from err
+            if tstop <= tstart:
+                logger.warning(
+                    f"The time window {time_window[0]} -- {time_window[1]} "
+                    "does not end after its start and is ignored."
+                )
+                continue
+            excluded_time_windows.append(time_window)
 
     logger.info("The following time windows will be excluded from the computation:")
     for time_window in excluded_time_windows:
