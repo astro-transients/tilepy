@@ -341,18 +341,38 @@ class LocProbMapReader(MapReader):
         return self.simulated_map
 
     def _convert_locprob_to_healpix(self, filename, nside):
-        hdulist = fits.open(filename)
-        if hdulist[1].data is not None:
-            hdu = hdulist[1]
-        else:
-            hdu = hdulist[0]
+        """
+        Convert a 2D image of the localisation to a HEALPix map.
 
-        data = hdu.data
-        if data is None:
-            raise ValueError(f"No image data found in {filename}")
+        Each pixel of the image is added to the HEALPix pixel its centre
+        falls in, and the result is normalised to a probability density.
 
-        data = data.astype(float)
-        wcs = WCS(hdu.header)
+        Parameters
+        ----------
+        filename : str
+            FITS file with the image (Fermi-GBM ``glg_locprob_all`` format).
+        nside : int
+            Resolution of the HEALPix map.
+
+        Returns
+        -------
+        SimpleHealpixMap
+            Probability density, in NESTED ordering.
+
+        """
+
+        with fits.open(filename) as hdulist:
+            if hdulist[1].data is not None:
+                hdu = hdulist[1]
+            else:
+                hdu = hdulist[0]
+
+            data = hdu.data
+            if data is None:
+                raise ValueError(f"No image data found in {filename}")
+
+            data = data.astype(float)
+            wcs = WCS(hdu.header)
 
         data[np.isnan(data)] = 0.0
         data[data < 0] = 0.0
@@ -360,22 +380,17 @@ class LocProbMapReader(MapReader):
         if total_prob > 0:
             data /= total_prob
 
-        npix = hp.nside2npix(nside)
-        healpix_map = np.zeros(npix)
+        # One call for all the pixels that hold some probability: the
+        # coordinate transformation costs about a millisecond per call
+        y, x = np.nonzero(data)
+        world = wcs.pixel_to_world(x, y)
+        theta = np.radians(90 - world.dec.deg)
+        phi = np.radians(world.ra.deg)
+        pix = hp.ang2pix(nside, theta, phi, nest=True)
 
-        ny, nx = data.shape
-        for y in range(ny):
-            for x in range(nx):
-                p = data[y, x]
-                if p == 0:
-                    continue
-                world = wcs.pixel_to_world(x, y)
-                ra = world.ra.deg
-                dec = world.dec.deg
-                theta = np.radians(90 - dec)
-                phi = np.radians(ra)
-                pix = hp.ang2pix(nside, theta, phi, nest=True)
-                healpix_map[pix] += p
+        healpix_map = np.bincount(
+            pix, weights=data[y, x], minlength=hp.nside2npix(nside)
+        ).astype(float)
 
         pixarea = hp.nside2pixarea(nside)
         norm = np.sum(healpix_map) * pixarea
