@@ -133,3 +133,22 @@ def test_previous_pointings_and_max_runs(inputs, tmp_path, is3D, count_previous)
     expected = 1 if count_previous else 3
     for site in (sc.SITE_A, sc.SITE_B):
         assert sum(pointings["ObsName"] == site["name"]) == expected
+
+
+# ---------------------------------------------------------------------------
+# No observatory can observe
+# ---------------------------------------------------------------------------
+
+# Midnight Sun: no night within 24 hours of sc.NOBS_TIME
+POLAR = {"name": "POLAR", "lat": 69.65, "lon": 18.96, "height": 100}
+
+
+@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
+def test_no_observatory_can_observe(inputs, tmp_path, is3D):
+    # The 2D scheduler failed with an IndexError when it logged the first of
+    # the observatories that can observe
+    obspars = make_obspars(inputs, tmp_path, is3D, [POLAR])
+
+    pointings = run(inputs, tmp_path, is3D, obspars)
+
+    assert len(pointings) == 0

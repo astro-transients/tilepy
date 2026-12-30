@@ -1160,7 +1160,10 @@ def PGWinFoV_NObs(
     i = 0
     couter_per_obs = np.zeros(len(NewActiveObs))
     satellites = {}
-    logger.info(f"------NewActiveObsTime--------\n{NewActiveObs[0].obs_name}")
+    logger.info(
+        "Observatories that can observe, by start time: "
+        f"{[obs.obs_name for obs in NewActiveObs]}"
+    )
     while (i < 500) & any(SameNight):
         for j, obs in enumerate(NewActiveObs):
             obspar = obs
@@ -1654,7 +1657,6 @@ def PGalinFoV_NObs(
                                 couter_per_obs[j] += 1
                                 Duration.append(obspar.duration)
                                 Fov_obs.append(obspar.FOV)
-                            # ObservationTimearrayNamibia.append(Tools.UTCtoNamibia(ObservationTime))
 
                         else:
                             logger.info(
