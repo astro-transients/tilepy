@@ -1213,8 +1213,8 @@ The corrections follow nine decisions of the maintainers, listed in [11.2](#112-
 | 12 One space or grid configuration | Yes. From the command line a grid configuration wrote the ground schedule to `PGinFoV/`. | The same command now writes the grid to `GetBestTiles2D/`. | Correct. The command line guide still described the old rule: corrected (`d05343d`). |
 | 15, 16 Budget and history of the grid | Yes. A spent budget gave 320 or 245 rows or an `IndexError`; the 3D grid ignored previous pointings. | Runs with `maxRuns = 0` and with `minProbcut = 0.9`, grid and space, 2D and 3D. | Correct. An empty schedule now ends with exit code 0 and writes no file; files of an earlier run in the same directory stay. |
 | 17 Order of the grid positions | A known limit (`OPEN-7`), not a fault. | 432 configurations against a plain search of the best remaining position at every step: largest difference 9·10⁻¹⁹. | Correct for 2D; the 3D grid still orders by the whole field. The new output column was not needed: removed (`13cfdd0`). |
-| 11 Space scheduler | Yes. A satellite that is always inside the SAA got 30 pointings; a 90 minute window gave none; a threshold of 0 without `datasetDir` failed. | Every exposure against an independent SAA calculation ([11.3](#113-measurements)). | The new design works. The SAA was tested at the ends of fixed steps only, and at the start only for a satellite in a campaign: corrected (`b8a2816`). |
-| 19 Occulted pixels | Yes. In the 90 minute case the list held 4,599,339 entries for 196,608 different pixels, all those of the map. | Peak memory of the 90 minute case: 714 → 318 MiB here (macOS, section 10: 769 → 354). | Correct. |
+| 11 Space scheduler | Yes. A satellite that is always inside the SAA got 30 pointings; a 90 minute window gave none; a threshold of 0 without `datasetDir` failed. | Every exposure against the SAA test at single times, every 15 s ([11.3](#113-measurements)). | The new design works. The SAA was tested at the ends of fixed steps only, and at the start only for a satellite in a campaign: corrected (`b8a2816`). |
+| 19 Occulted pixels | Yes. In the 90 minute case the list held 4,599,339 entries for 196,608 different pixels, all those of the map. | Peak memory of the 90 minute case: 714 → 318 MiB on Linux (section 10 gives 769 → 354 on macOS). | Correct. |
 
 ### 11.2 Corrections
 
@@ -1337,11 +1337,11 @@ These come with the follow-up, are correct as implemented, and change what users
 
 | Check | Result |
 |---|---|
-| Offline suite of the follow-up, four environments | 809 passed, 2 deselected, on each |
+| Offline suite of the follow-up, four environments | 809 passed, 2 deselected, on the three whose count was recorded; the fourth ended without failure |
 | Tests of the follow-up run on the draft | 45 fail, 23 pass; the failures are the findings of 11.1 |
 | Offline suite now, four environments | 905 passed, 2 deselected, on each |
 | `pre-commit run --all-files` | passed |
-| GitHub Actions on the follow-up, Python 3.11, 3.12, 3.13 | passed |
+| GitHub Actions on the follow-up and on `d05343d`, Python 3.11, 3.12, 3.13 | passed |
 
 Commits after the draft:
 
