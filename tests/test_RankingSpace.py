@@ -16,6 +16,7 @@ import synthetic_cases as sc
 from astropy.io import ascii
 from astropy.table import Table
 from matplotlib import cm
+from matplotlib.collections import QuadMesh
 from matplotlib.colors import to_rgba
 
 from tilepy.include.RankingObservationTimes import Ranking_Space, Ranking_Space_AI
@@ -275,3 +276,57 @@ def test_rankings_of_a_single_pointing(tmp_path, obspar):
     assert ranked[["Cluster", "Rank"]].values.tolist() == [[0, 1]]
     plots = sorted(path.name for path in tmp_path.glob("Ranked_grid/*.png"))
     assert len(plots) == (3 if obspar.doPlot else 0)
+
+
+def color_bar(figure, label):
+    """The color bar of a figure with this label, as (axes, colors)."""
+    (ax,) = [ax for ax in figure.axes if ax.get_ylabel() == label]
+    (colors,) = [c for c in ax.collections if isinstance(c, QuadMesh)]
+    return ax, colors
+
+
+def test_ranking_plots_explain_the_colors_of_the_pointings(
+    tmp_path, pointing_file, saved_figures
+):
+    path, table = pointing_file
+
+    Ranking_Space(str(tmp_path), str(path), PlotObspar(), 0.9, 0.2, Skymap())
+    Ranking_Space_AI(str(tmp_path), str(path), PlotObspar(), Skymap())
+
+    # Each saved figure has a color bar, which gives the colors of its
+    # pointings: ranks from 0, ranks from 1 and probabilities
+    ranks = np.arange(len(table))
+    pgw = table.to_pandas()["PGW"]
+    for name, label, values in [
+        ("RankingObservations_Space.png", "Pointing Rank", ranks),
+        ("RankingObservations_SpaceClustering.png", "Pointing Rank", ranks + 1),
+        ("Ranking_BeforeOptimization.png", "Probability (PGW)", pgw),
+    ]:
+        figure = saved_figures[name]
+        ax, bar_colors = color_bar(figure, label)
+        _ax, _xy, colors = drawn_pointings(figure)
+        # Within a step of the 256 colors of the map
+        assert np.allclose(bar_colors.to_rgba(values), colors, rtol=0, atol=1.01 / 255)
+        assert bar_colors.get_clim() == (min(values), max(values))
+        # The bar and its labels are inside the figure and do not cover the
+        # sky map or its color bar
+        figure.canvas.draw()
+        bar = ax.get_tightbbox()
+        assert bar.x0 >= 0
+        assert bar.y0 >= 0
+        assert bar.x1 <= figure.bbox.x1
+        assert bar.y1 <= figure.bbox.y1
+        others = [other for other in figure.axes if other is not ax]
+        assert len(others) == 2
+        for other in others:
+            assert not bar.overlaps(other.get_tightbbox())
+
+
+def test_ranking_plots_leave_no_figure_open(tmp_path, pointing_file):
+    path, _table = pointing_file
+    plt.close("all")
+
+    Ranking_Space(str(tmp_path), str(path), PlotObspar(), 0.9, 0.2, Skymap())
+    Ranking_Space_AI(str(tmp_path), str(path), PlotObspar(), Skymap())
+
+    assert plt.get_fignums() == []

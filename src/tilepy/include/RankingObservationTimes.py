@@ -851,6 +851,31 @@ def RankingTimes_2D(obspar, prob, is_nested, dirName, PointingFile):
     Sortingby(point, dirName, obspar.duration)
 
 
+def _add_pointing_colorbar(fig, cmap, norm, label):
+    """
+    Add the color bar of the pointings to a figure of ``healpy.gnomview``.
+
+    The bar is drawn in the margin under the color bar of the sky map. Its
+    label is on its left: there is no room for it under the bar.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        Figure created by ``healpy.gnomview``.
+    cmap : matplotlib.colors.Colormap
+        Color map of the pointings.
+    norm : matplotlib.colors.Normalize
+        Normalisation of the values of the pointings.
+    label : str
+        Label of the bar.
+    """
+    mappable = ScalarMappable(cmap=cmap, norm=norm)
+    mappable.set_array([])
+    cax = fig.add_axes([0.32, 0.05, 0.55, 0.02])
+    fig.colorbar(mappable, cax=cax, orientation="horizontal")
+    cax.set_ylabel(label, rotation=0, ha="right", va="center", labelpad=8)
+
+
 # Function to compute 2D distance between two rows
 def distance(entry1, entry2):
     ra1, dec1 = entry1["RA[deg]"], entry1["DEC[deg]"]
@@ -946,8 +971,7 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
         )
         ranks = np.arange(len(ra))
 
-        fig = plt.figure(figsize=(10, 6))
-        # Plot HEALPix map with its own color map
+        # Plot HEALPix map with its own color map, in a new figure
         hp.gnomview(
             prob,
             rot=(skycoords[0].ra.deg, skycoords[0].dec.deg),
@@ -955,6 +979,7 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
             ysize=500,
             nest=skymap.is_nested,
         )
+        fig = plt.gcf()
 
         # Plot each pointing using rank-based color. A single scatter plot:
         # projplot adds a line and redraws the figure for every call.
@@ -969,12 +994,9 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
             linewidths=0.3,
         )
 
-        # Rank colorbar
-        sm_rank = ScalarMappable(cmap=cmap_rank, norm=norm_rank)
-        sm_rank.set_array([])
-        cax_rank = fig.add_axes([0.15, 0.05, 0.7, 0.03])
-        cbar_rank = fig.colorbar(sm_rank, cax=cax_rank, orientation="horizontal")
-        cbar_rank.set_label("Pointing Rank")
+        # Rank colorbar: as for the pointings, the first rank is at the end
+        # of the color map
+        _add_pointing_colorbar(fig, cmap_rank.reversed(), norm_rank, "Pointing Rank")
 
         hp.graticule()
 
@@ -999,39 +1021,31 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
             frame="icrs",
         )
 
-        # Create side-by-side subplots with same projection
-        fig = plt.figure(figsize=(14, 6))
+        # Centred on the most probable pointing, as the ranked plot above
+        hp.gnomview(
+            prob,
+            rot=(skycoords[0].ra.deg, skycoords[0].dec.deg),
+            xsize=500,
+            ysize=500,
+            nest=skymap.is_nested,
+        )
+        fig = plt.gcf()
 
-        for i, (coords, colors, title) in enumerate(
-            [(pre_coords, pre_colors, "Before Optimization")]
-        ):
-            fig.add_subplot(1, 2, i + 1, projection="mollweide")
-            # Centred on the most probable pointing, as the ranked plot above
-            hp.gnomview(
-                prob,
-                rot=(skycoords[0].ra.deg, skycoords[0].dec.deg),
-                xsize=500,
-                ysize=500,
-                nest=skymap.is_nested,
-            )
-
-            hp.projscatter(
-                coords.ra.deg,
-                coords.dec.deg,
-                lonlat=True,
-                c=colors,
-                marker="o",
-                s=25,
-                edgecolors="black",
-                linewidths=0.3,
-            )
+        hp.projscatter(
+            pre_coords.ra.deg,
+            pre_coords.dec.deg,
+            lonlat=True,
+            c=pre_colors,
+            marker="o",
+            s=25,
+            edgecolors="black",
+            linewidths=0.3,
+        )
 
         # Probability colorbar
-        sm_prob = ScalarMappable(cmap=cmap_prob, norm=norm_prob)
-        sm_prob.set_array([])
-        cax_prob = fig.add_axes([0.25, 0.07, 0.5, 0.03])
-        cbar_prob = fig.colorbar(sm_prob, cax=cax_prob, orientation="horizontal")
-        cbar_prob.set_label(f"Probability ({prob_column})")
+        _add_pointing_colorbar(
+            fig, cmap_prob, norm_prob, f"Probability ({prob_column})"
+        )
 
         hp.graticule()
 
@@ -1098,8 +1112,7 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
         )
         ranks = df["Rank"].values
 
-        fig = plt.figure(figsize=(10, 6))
-        # Plot HEALPix map with its own color map
+        # Plot HEALPix map with its own color map, in a new figure
         hp.gnomview(
             prob,
             rot=(skycoords.ra.deg[0], skycoords.dec.deg[0]),
@@ -1107,6 +1120,7 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
             ysize=500,
             nest=skymap.is_nested,
         )
+        fig = plt.gcf()
 
         # Normalize ranks for colormap
         norm = Normalize(vmin=min(ranks), vmax=max(ranks))
@@ -1125,12 +1139,7 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
         )
 
         # Add colorbar
-        sm = ScalarMappable(cmap=cm.autumn, norm=norm)
-        sm.set_array([])
-
-        cax = fig.add_axes([0.15, 0.05, 0.7, 0.03])
-        cbar = fig.colorbar(sm, cax=cax, orientation="horizontal")
-        cbar.set_label("Pointing Rank")
+        _add_pointing_colorbar(fig, cm.autumn, norm, "Pointing Rank")
 
         hp.graticule()
 
