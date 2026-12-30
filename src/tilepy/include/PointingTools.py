@@ -52,6 +52,7 @@ from ._fast import (
     CoveredPixels,
     FoVSumCache,
     mark_covered,
+    sums_in_circles,
     uncovered,
 )
 from .UserConstraints import EvaluateUserConstraints
@@ -2298,10 +2299,9 @@ def ComputePGalinFOV(prob, cat, galpix, FOV, totaldPdV, n_sides, UsePix):
 
     # translate pixel indices to coordinates
     if n_sides == 0:
-        Pgal_inFoV = (
-            dp_dV[targetCoord2.separation(targetCoord).deg <= radius].sum() / totaldPdV
-        )
-        return Pgal_inFoV, cat[targetCoord2.separation(targetCoord).deg > radius]
+        separation = targetCoord2.separation(targetCoord).deg
+        Pgal_inFoV = dp_dV[separation <= radius].sum() / totaldPdV
+        return Pgal_inFoV, cat[separation > radius]
 
     elif n_sides > 0:
         # Containment is tested on the sphere, with the same great-circle
@@ -2333,11 +2333,27 @@ def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
     the chosen pointing, or n > 0 for a regular polygon.
     """
     lengthSG = 100
-    SelectedGals = cat[:lengthSG]
-    dp_dV_FOV = []
-    for element in range(len(cat["dp_dV"])):
-        if element < len(SelectedGals["dp_dV"]):
-            dp_dV_FOV1, _galax = ComputePGalinFOV(
+    # Only the first galaxies of the catalogue are tried as centres
+    n_centres = min(lengthSG, len(cat))
+    dp_dV_FOV = np.zeros(len(cat), dtype=float)
+
+    if n_sides == 0:
+        # Same sums as ComputePGalinFOV, without building the coordinates of
+        # the catalogue and a copy of the table for every centre
+        coords = co.SkyCoord(
+            cat["RAJ2000"], cat["DEJ2000"], frame="icrs", unit=(u.deg, u.deg)
+        )
+        lon, lat = coords.ra.deg, coords.dec.deg
+        dp_dV_FOV[:n_centres] = (
+            sums_in_circles(
+                lon, lat, cat["dp_dV"], lon[:n_centres], lat[:n_centres], FOV
+            )
+            / totaldPdV
+        )
+    else:
+        SelectedGals = cat[:lengthSG]
+        for element in range(n_centres):
+            dp_dV_FOV[element], _galax = ComputePGalinFOV(
                 prob,
                 cat,
                 SelectedGals[element],
@@ -2346,9 +2362,6 @@ def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
                 n_sides,
                 UsePix=False,
             )
-            dp_dV_FOV.append(dp_dV_FOV1)
-        else:
-            dp_dV_FOV.append(0)
 
     cat["dp_dV_FOV"] = dp_dV_FOV
 

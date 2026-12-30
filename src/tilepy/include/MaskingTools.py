@@ -39,8 +39,8 @@ from astropy.time import Time
 from numpy import ma
 from six.moves import configparser
 
-from ._fast import mark_covered, uncovered
-from .PointingTools import ComputePGalinFOV, GetSatelliteTime, Tools
+from ._fast import MARGIN, mark_covered, uncovered, unit_vectors, within_circle
+from .PointingTools import GetSatelliteTime, Tools
 from .UserConstraints import EvaluateUserConstraints
 
 if six.PY2:
@@ -604,27 +604,52 @@ def GetBestGridPos3D(
     dp_dV_FOV = []
     BestGalsRA = []
     BestGalsDec = []
-    # galaxx = []
-    cat0 = cat
+
+    # Positions and weights of the galaxies, computed once. The loop below
+    # gives the same sums as ComputePGalinFOV on a catalogue from which the
+    # galaxies of the accepted positions are removed one after the other.
+    galaxies = co.SkyCoord(
+        cat["RAJ2000"], cat["DEJ2000"], frame="icrs", unit=(u.deg, u.deg)
+    )
+    lon, lat = galaxies.ra.deg, galaxies.dec.deg
+    xyz = unit_vectors(lon, lat)
+    weights = np.asarray(cat["dp_dV"])
+    # Galaxies that are in none of the accepted fields of view
+    remaining = np.ones(len(cat), dtype=bool)
+
+    centre_lon, centre_lat = SelectedGals.ra.deg, SelectedGals.dec.deg
     for element in range(len(SelectedGals)):
-        if element < len(SelectedGals):
-            dp_dV_FOV1, galax = ComputePGalinFOV(
-                prob,
-                cat,
-                SelectedGals[element],
-                FOV,
-                totaldPdV,
-                n_sides,
-                UsePix=True,
+        if n_sides == 0:
+            inside = within_circle(
+                lon, lat, xyz, centre_lon[element], centre_lat[element], FOV
             )
-        if dp_dV_FOV1 > minProbCut:
-            dp_dV_FOV2, _galax2 = ComputePGalinFOV(
-                prob, cat0, SelectedGals[element], FOV, totaldPdV, n_sides, UsePix=True
+        elif n_sides > 0:
+            # The vertices are at FOV from the centre: only galaxies within
+            # that distance can be inside the polygon
+            near = np.flatnonzero(
+                xyz @ unit_vectors(centre_lon[element], centre_lat[element])
+                >= np.cos(np.deg2rad(FOV) + MARGIN)
             )
-            dp_dV_FOV.append(dp_dV_FOV2)
-            BestGalsRA.append(SelectedGals[element].ra.deg)
-            BestGalsDec.append(SelectedGals[element].dec.deg)
-            cat = galax
+            vertices = Tools.get_regular_polygon_vertices(
+                centre_lon[element], centre_lat[element], FOV, n_sides, 0
+            )
+            inside = near[
+                Tools.points_in_spherical_polygon(
+                    vertices, galaxies[near].cartesian.xyz.value.T
+                )
+            ]
+        else:
+            raise ValueError("Shape must be 'circle' or 'polygon'.")
+
+        new = inside[remaining[inside]]
+        if weights[new].sum() / totaldPdV > minProbCut:
+            dp_dV_FOV.append(weights[inside].sum() / totaldPdV)
+            BestGalsRA.append(centre_lon[element])
+            BestGalsDec.append(centre_lat[element])
+            remaining[inside] = False
+
+    # As before, the plot below shows the galaxies left outside these positions
+    cat = cat[remaining]
 
     if len(dp_dV_FOV) > 0:
         logger.info(f"sum(dp_dV_FOV) {sum(dp_dV_FOV)}")
