@@ -401,18 +401,53 @@ def GetVisibility(time, radecs, maxZenith, obsLoc):
     return window, altitude
 
 
+def _unit_vectors(ra, dec):
+    """Unit vectors of positions in degrees, as an array of shape (n, 3)."""
+    ra = np.deg2rad(np.asarray(ra, dtype=float))
+    dec = np.deg2rad(np.asarray(dec, dtype=float))
+    cosdec = np.cos(dec)
+    return np.column_stack([cosdec * np.cos(ra), cosdec * np.sin(ra), np.sin(dec)])
+
+
 def ProbabilitiesinPointings3D(
     cat, galPointing, FOV, totaldPdV, prob, is_nested, nside
 ):
+    """
+    Add the GW and galaxy probabilities in their field of view to pointings.
+
+    Parameters
+    ----------
+    cat : astropy.table.Table
+        Galaxies, with columns 'RAJ2000', 'DEJ2000' and 'dp_dV'.
+    galPointing : astropy.table.Table
+        Pointings, with columns 'RA[deg]' and 'DEC[deg]'.
+    FOV : float
+        Radius of the field of view, in degrees.
+    totaldPdV : float
+        Normalisation of the galaxy probability.
+    prob : numpy.ndarray
+        HEALPix map of the GW probability.
+    is_nested : bool
+        Whether the map is in NESTED ordering.
+    nside : int
+        Resolution of the map.
+
+    Returns
+    -------
+    galPointing : astropy.table.Table
+        The input table with the columns 'Pgw' and 'Pgal', rounded to 4
+        decimals.
+    """
     ra = galPointing["RA[deg]"]
     dec = galPointing["DEC[deg]"]
     PGW = []
     PGAL = []
 
-    # bucle
+    # The positions of the galaxies are the same for all the pointings
+    catVec = _unit_vectors(cat["RAJ2000"], cat["DEJ2000"])
     for i in range(len(ra)):
         pgwcircle, pgalcircle = PGGPGalinFOV(
-            cat, ra[i], dec[i], prob, is_nested, totaldPdV, FOV, nside
+            cat, ra[i], dec[i], prob, is_nested, totaldPdV, FOV, nside, catVec=catVec
         )
         PGW.append(float(f"{pgwcircle:1.4f}"))
         PGAL.append(float(f"{pgalcircle:1.4f}"))
@@ -423,10 +458,39 @@ def ProbabilitiesinPointings3D(
     return galPointing
 
 
-def PGGPGalinFOV(cat, ra, dec, prob, is_nested, totaldPdV, FOV, nside):
-    targetCoordcat = co.SkyCoord(
-        cat["RAJ2000"], cat["DEJ2000"], frame="icrs", unit=(u.deg, u.deg)
-    )
+def PGGPGalinFOV(cat, ra, dec, prob, is_nested, totaldPdV, FOV, nside, catVec=None):
+    """
+    GW and galaxy probabilities inside the field of view of a pointing.
+
+    Parameters
+    ----------
+    cat : astropy.table.Table
+        Galaxies, with columns 'RAJ2000', 'DEJ2000' and 'dp_dV'.
+    ra, dec : float
+        Centre of the field of view, in degrees.
+    prob : numpy.ndarray
+        HEALPix map of the GW probability.
+    is_nested : bool
+        Whether the map is in NESTED ordering.
+    totaldPdV : float
+        Normalisation of the galaxy probability.
+    FOV : float
+        Radius of the field of view, in degrees.
+    nside : int
+        Resolution of the map.
+    catVec : numpy.ndarray, optional
+        Unit vectors of the galaxies, of shape (n, 3). They are computed if
+        not given; ``ProbabilitiesinPointings3D`` computes them once for all
+        its pointings.
+
+    Returns
+    -------
+    P_GW : float
+        Sum of the map over the pixels in the field of view.
+    Pgal_inFoV : float
+        Sum of ``dp_dV`` over the galaxies in the field of view, divided by
+        ``totaldPdV``.
+    """
     targetCoordpointing = co.SkyCoord(ra, dec, frame="icrs", unit=(u.deg, u.deg))
     dp_dV = cat["dp_dV"]
 
@@ -441,10 +505,22 @@ def PGGPGalinFOV(cat, ra, dec, prob, is_nested, totaldPdV, FOV, nside):
 
     ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
     P_GW = prob[ipix_disc].sum()
-    Pgal_inFoV = (
-        dp_dV[targetCoordcat.separation(targetCoordpointing).deg <= radius].sum()
-        / totaldPdV
+
+    # The separation is only computed for the galaxies around the field of
+    # view. They are found with a scalar product, with a margin of 0.01 deg
+    # that is far above its rounding errors.
+    if catVec is None:
+        catVec = _unit_vectors(cat["RAJ2000"], cat["DEJ2000"])
+    near = np.flatnonzero(catVec @ xyz >= np.cos(np.deg2rad(min(radius + 0.01, 180.0))))
+    targetCoordcat = co.SkyCoord(
+        np.asarray(cat["RAJ2000"])[near],
+        np.asarray(cat["DEJ2000"])[near],
+        frame="icrs",
+        unit=(u.deg, u.deg),
     )
+    inFoV = np.zeros(len(catVec), dtype=bool)
+    inFoV[near] = targetCoordcat.separation(targetCoordpointing).deg <= radius
+    Pgal_inFoV = dp_dV[inFoV].sum() / totaldPdV
 
     return P_GW, Pgal_inFoV
 
