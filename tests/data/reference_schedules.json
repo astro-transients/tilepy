@@ -1,0 +1,2282 @@
+{
+ "2d": {
+  "pointings": [
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0594,
+    "RA[deg]": 240.1172,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:30:00"
+   },
+   {
+    "DEC[deg]": 18.21,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.056,
+    "RA[deg]": 236.6016,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:45:00"
+   },
+   {
+    "DEC[deg]": 22.0243,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0557,
+    "RA[deg]": 243.6328,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:00:00"
+   },
+   {
+    "DEC[deg]": 16.3348,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0482,
+    "RA[deg]": 233.0859,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:15:00"
+   },
+   {
+    "DEC[deg]": 23.6433,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0477,
+    "RA[deg]": 247.5,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:30:00"
+   },
+   {
+    "DEC[deg]": 14.1695,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.038,
+    "RA[deg]": 229.9219,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:45:00"
+   },
+   {
+    "DEC[deg]": 25.6131,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0369,
+    "RA[deg]": 251.0156,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:00:00"
+   },
+   {
+    "DEC[deg]": 16.646,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.028,
+    "RA[deg]": 239.7656,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:15:00"
+   }
+  ]
+ },
+ "2d_greytime": {
+  "pointings": [
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0594,
+    "RA[deg]": 240.1172,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 22:30:00"
+   },
+   {
+    "DEC[deg]": 18.21,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.056,
+    "RA[deg]": 236.6016,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 22:45:00"
+   },
+   {
+    "DEC[deg]": 22.0243,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0557,
+    "RA[deg]": 243.6328,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:00:00"
+   },
+   {
+    "DEC[deg]": 16.3348,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0482,
+    "RA[deg]": 233.0859,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:15:00"
+   },
+   {
+    "DEC[deg]": 23.6433,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0477,
+    "RA[deg]": 247.5,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:30:00"
+   },
+   {
+    "DEC[deg]": 14.1695,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.038,
+    "RA[deg]": 229.9219,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:45:00"
+   },
+   {
+    "DEC[deg]": 25.6131,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0369,
+    "RA[deg]": 251.0156,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:00:00"
+   },
+   {
+    "DEC[deg]": 16.646,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.028,
+    "RA[deg]": 239.7656,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:15:00"
+   },
+   {
+    "DEC[deg]": 18.5244,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0276,
+    "RA[deg]": 243.2812,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:30:00"
+   },
+   {
+    "DEC[deg]": 12.0247,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0274,
+    "RA[deg]": 226.7578,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:45:00"
+   },
+   {
+    "DEC[deg]": 22.0243,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0265,
+    "RA[deg]": 237.3047,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:00:00"
+   },
+   {
+    "DEC[deg]": 14.4775,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0264,
+    "RA[deg]": 235.8984,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:15:00"
+   },
+   {
+    "DEC[deg]": 27.2796,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0262,
+    "RA[deg]": 254.8828,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:30:00"
+   },
+   {
+    "DEC[deg]": 23.9695,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0252,
+    "RA[deg]": 240.8203,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:45:00"
+   },
+   {
+    "DEC[deg]": 25.6131,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0245,
+    "RA[deg]": 244.6875,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:00:00"
+   },
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0245,
+    "RA[deg]": 247.1484,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:15:00"
+   },
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0233,
+    "RA[deg]": 233.7891,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:30:00"
+   },
+   {
+    "DEC[deg]": 12.33,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.02,
+    "RA[deg]": 232.7344,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:45:00"
+   },
+   {
+    "DEC[deg]": 22.0243,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0196,
+    "RA[deg]": 250.6641,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 03:00:00"
+   },
+   {
+    "DEC[deg]": 17.8961,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0188,
+    "RA[deg]": 229.9219,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 03:15:00"
+   }
+  ]
+ },
+ "2d_nobs": {
+  "pointings": [
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0594,
+    "RA[deg]": 240.1172,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 18.21,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0333,
+    "RA[deg]": 236.6016,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 22.0243,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0557,
+    "RA[deg]": 243.6328,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:15:00"
+   },
+   {
+    "DEC[deg]": 16.646,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0295,
+    "RA[deg]": 234.1406,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:20:00"
+   },
+   {
+    "DEC[deg]": 23.6433,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0477,
+    "RA[deg]": 247.5,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:30:00"
+   },
+   {
+    "DEC[deg]": 15.0948,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0254,
+    "RA[deg]": 231.6797,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:40:00"
+   },
+   {
+    "DEC[deg]": 25.6131,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0369,
+    "RA[deg]": 251.0156,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:45:00"
+   },
+   {
+    "DEC[deg]": 16.9578,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0216,
+    "RA[deg]": 239.4141,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 13.248,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0342,
+    "RA[deg]": 228.8672,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 21.0618,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0303,
+    "RA[deg]": 236.25,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:15:00"
+   },
+   {
+    "DEC[deg]": 15.4041,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0196,
+    "RA[deg]": 236.9531,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:20:00"
+   },
+   {
+    "DEC[deg]": 18.5244,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0279,
+    "RA[deg]": 243.2812,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:30:00"
+   },
+   {
+    "DEC[deg]": 23.318,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0184,
+    "RA[deg]": 240.1172,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:40:00"
+   },
+   {
+    "DEC[deg]": 18.5244,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0269,
+    "RA[deg]": 232.7344,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:45:00"
+   },
+   {
+    "DEC[deg]": 25.2826,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0174,
+    "RA[deg]": 244.3359,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 27.2796,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0262,
+    "RA[deg]": 254.8828,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 20.1055,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0245,
+    "RA[deg]": 247.1484,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:15:00"
+   },
+   {
+    "DEC[deg]": 13.8619,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0169,
+    "RA[deg]": 234.4922,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:20:00"
+   },
+   {
+    "DEC[deg]": 16.9578,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.021,
+    "RA[deg]": 228.8672,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:30:00"
+   },
+   {
+    "DEC[deg]": 11.7198,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0146,
+    "RA[deg]": 225.7031,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:40:00"
+   },
+   {
+    "DEC[deg]": 27.2796,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0196,
+    "RA[deg]": 247.1484,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:45:00"
+   },
+   {
+    "DEC[deg]": 22.3466,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0136,
+    "RA[deg]": 251.0156,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 28.631,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0171,
+    "RA[deg]": 259.1016,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 23.6433,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0163,
+    "RA[deg]": 254.5312,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:15:00"
+   },
+   {
+    "DEC[deg]": 12.33,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0133,
+    "RA[deg]": 232.0312,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:20:00"
+   },
+   {
+    "DEC[deg]": 28.9715,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0137,
+    "RA[deg]": 251.0156,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:30:00"
+   },
+   {
+    "DEC[deg]": 9.8969,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0104,
+    "RA[deg]": 223.5938,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:40:00"
+   },
+   {
+    "DEC[deg]": 25.2826,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0108,
+    "RA[deg]": 258.3984,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:45:00"
+   },
+   {
+    "DEC[deg]": 10.1999,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0101,
+    "RA[deg]": 228.1641,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:00:00"
+   },
+   {
+    "DEC[deg]": 30.0,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0101,
+    "RA[deg]": 263.3203,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:00:00"
+   },
+   {
+    "DEC[deg]": 30.3452,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0097,
+    "RA[deg]": 255.2344,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:15:00"
+   },
+   {
+    "DEC[deg]": 14.4775,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0098,
+    "RA[deg]": 226.0547,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:20:00"
+   },
+   {
+    "DEC[deg]": 31.7384,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0064,
+    "RA[deg]": 259.4531,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:30:00"
+   },
+   {
+    "DEC[deg]": 24.953,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0091,
+    "RA[deg]": 241.875,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:40:00"
+   },
+   {
+    "DEC[deg]": 8.3855,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.007,
+    "RA[deg]": 226.0547,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 05:00:00"
+   },
+   {
+    "DEC[deg]": 16.0241,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0065,
+    "RA[deg]": 241.1719,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 05:20:00"
+   }
+  ]
+ },
+ "3d_integrated": {
+  "pointings": [
+   {
+    "DEC[deg]": 18.3946,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0552,
+    "Pgal": 0.1006,
+    "RA[deg]": 239.3195,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:30:00"
+   },
+   {
+    "DEC[deg]": 23.158,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0524,
+    "Pgal": 0.0693,
+    "RA[deg]": 244.0587,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:45:00"
+   },
+   {
+    "DEC[deg]": 16.5742,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0512,
+    "Pgal": 0.0608,
+    "RA[deg]": 233.8014,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:00:00"
+   },
+   {
+    "DEC[deg]": 25.7427,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0363,
+    "Pgal": 0.0442,
+    "RA[deg]": 251.5071,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:15:00"
+   },
+   {
+    "DEC[deg]": 21.5309,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.042,
+    "Pgal": 0.0351,
+    "RA[deg]": 239.2429,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:30:00"
+   },
+   {
+    "DEC[deg]": 19.6403,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0389,
+    "Pgal": 0.0445,
+    "RA[deg]": 235.2065,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:45:00"
+   },
+   {
+    "DEC[deg]": 20.9731,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0337,
+    "Pgal": 0.029,
+    "RA[deg]": 247.1289,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:00:00"
+   },
+   {
+    "DEC[deg]": 26.4739,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0239,
+    "Pgal": 0.0286,
+    "RA[deg]": 248.7848,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:15:00"
+   }
+  ]
+ },
+ "3d_integrated_greytime": {
+  "pointings": [
+   {
+    "DEC[deg]": 18.3946,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0552,
+    "Pgal": 0.1006,
+    "RA[deg]": 239.3195,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 22:30:00"
+   },
+   {
+    "DEC[deg]": 15.857,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.049,
+    "Pgal": 0.0621,
+    "RA[deg]": 233.3478,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 22:45:00"
+   },
+   {
+    "DEC[deg]": 23.158,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0524,
+    "Pgal": 0.0693,
+    "RA[deg]": 244.0587,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:00:00"
+   },
+   {
+    "DEC[deg]": 19.6403,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.043,
+    "Pgal": 0.046,
+    "RA[deg]": 235.2065,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:15:00"
+   },
+   {
+    "DEC[deg]": 21.784,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0334,
+    "Pgal": 0.0368,
+    "RA[deg]": 237.9425,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:30:00"
+   },
+   {
+    "DEC[deg]": 26.1591,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0354,
+    "Pgal": 0.0474,
+    "RA[deg]": 251.5127,
+    "Round": 1,
+    "Time[UTC]": "2024-06-14 23:45:00"
+   },
+   {
+    "DEC[deg]": 14.9909,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0328,
+    "Pgal": 0.0372,
+    "RA[deg]": 230.496,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:00:00"
+   },
+   {
+    "DEC[deg]": 19.4359,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0234,
+    "Pgal": 0.0292,
+    "RA[deg]": 246.6668,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:15:00"
+   },
+   {
+    "DEC[deg]": 22.247,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0285,
+    "Pgal": 0.0265,
+    "RA[deg]": 250.285,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:30:00"
+   },
+   {
+    "DEC[deg]": 15.2562,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0308,
+    "Pgal": 0.0353,
+    "RA[deg]": 237.3633,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 00:45:00"
+   },
+   {
+    "DEC[deg]": 18.4491,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0322,
+    "Pgal": 0.0279,
+    "RA[deg]": 242.8685,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:00:00"
+   },
+   {
+    "DEC[deg]": 26.4739,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0233,
+    "Pgal": 0.0267,
+    "RA[deg]": 248.7848,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:15:00"
+   },
+   {
+    "DEC[deg]": 10.5227,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.023,
+    "Pgal": 0.0352,
+    "RA[deg]": 226.9378,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:30:00"
+   },
+   {
+    "DEC[deg]": 27.918,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0241,
+    "Pgal": 0.0222,
+    "RA[deg]": 255.587,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 01:45:00"
+   },
+   {
+    "DEC[deg]": 24.3553,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0212,
+    "Pgal": 0.0242,
+    "RA[deg]": 240.833,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:00:00"
+   },
+   {
+    "DEC[deg]": 11.0408,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0191,
+    "Pgal": 0.0251,
+    "RA[deg]": 230.8584,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:15:00"
+   },
+   {
+    "DEC[deg]": 30.4976,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0104,
+    "Pgal": 0.0163,
+    "RA[deg]": 262.6325,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:30:00"
+   },
+   {
+    "DEC[deg]": 29.3313,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0135,
+    "Pgal": 0.0153,
+    "RA[deg]": 258.8742,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 02:45:00"
+   },
+   {
+    "DEC[deg]": 29.5586,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0114,
+    "Pgal": 0.015,
+    "RA[deg]": 252.0084,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 03:00:00"
+   },
+   {
+    "DEC[deg]": 11.6845,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0121,
+    "Pgal": 0.0174,
+    "RA[deg]": 234.0585,
+    "Round": 1,
+    "Time[UTC]": "2024-06-15 03:15:00"
+   }
+  ]
+ },
+ "3d_nobs_integrated": {
+  "pointings": [
+   {
+    "DEC[deg]": 18.3946,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0552,
+    "Pgal": 0.1006,
+    "RA[deg]": 239.3195,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 15.4529,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0273,
+    "Pgal": 0.0488,
+    "RA[deg]": 233.9211,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 23.158,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0524,
+    "Pgal": 0.0693,
+    "RA[deg]": 244.0587,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:15:00"
+   },
+   {
+    "DEC[deg]": 15.4662,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0214,
+    "Pgal": 0.0316,
+    "RA[deg]": 229.8523,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:20:00"
+   },
+   {
+    "DEC[deg]": 25.4434,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0322,
+    "Pgal": 0.0426,
+    "RA[deg]": 252.9878,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:30:00"
+   },
+   {
+    "DEC[deg]": 11.1444,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0125,
+    "Pgal": 0.0218,
+    "RA[deg]": 230.0476,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:40:00"
+   },
+   {
+    "DEC[deg]": 19.6403,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.043,
+    "Pgal": 0.046,
+    "RA[deg]": 235.2065,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:45:00"
+   },
+   {
+    "DEC[deg]": 10.6465,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0133,
+    "Pgal": 0.0213,
+    "RA[deg]": 227.2333,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 25.7614,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0332,
+    "Pgal": 0.0304,
+    "RA[deg]": 249.6881,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 20.4542,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0318,
+    "Pgal": 0.0306,
+    "RA[deg]": 246.7083,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:15:00"
+   },
+   {
+    "DEC[deg]": 15.2763,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0175,
+    "Pgal": 0.0206,
+    "RA[deg]": 236.1207,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:20:00"
+   },
+   {
+    "DEC[deg]": 22.6239,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0392,
+    "Pgal": 0.03,
+    "RA[deg]": 240.8276,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:30:00"
+   },
+   {
+    "DEC[deg]": 12.6885,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0121,
+    "Pgal": 0.0159,
+    "RA[deg]": 233.8024,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:40:00"
+   },
+   {
+    "DEC[deg]": 27.918,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0219,
+    "Pgal": 0.0222,
+    "RA[deg]": 255.587,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:45:00"
+   },
+   {
+    "DEC[deg]": 10.8621,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0109,
+    "Pgal": 0.015,
+    "RA[deg]": 225.0236,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 22.247,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0261,
+    "Pgal": 0.0265,
+    "RA[deg]": 250.285,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 18.4491,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0328,
+    "Pgal": 0.0279,
+    "RA[deg]": 242.8685,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:15:00"
+   },
+   {
+    "DEC[deg]": 14.6735,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0123,
+    "Pgal": 0.0135,
+    "RA[deg]": 228.1298,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:20:00"
+   },
+   {
+    "DEC[deg]": 27.1242,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0156,
+    "Pgal": 0.0176,
+    "RA[deg]": 247.2103,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:30:00"
+   },
+   {
+    "DEC[deg]": 16.1782,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0111,
+    "Pgal": 0.0131,
+    "RA[deg]": 238.752,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:40:00"
+   },
+   {
+    "DEC[deg]": 21.784,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0252,
+    "Pgal": 0.0234,
+    "RA[deg]": 237.9425,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:45:00"
+   },
+   {
+    "DEC[deg]": 18.3062,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0151,
+    "Pgal": 0.0133,
+    "RA[deg]": 233.4827,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 30.4976,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0104,
+    "Pgal": 0.0163,
+    "RA[deg]": 262.6325,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 31.0674,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0102,
+    "Pgal": 0.0155,
+    "RA[deg]": 258.4943,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:15:00"
+   },
+   {
+    "DEC[deg]": 13.3937,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0168,
+    "Pgal": 0.0104,
+    "RA[deg]": 231.297,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:20:00"
+   },
+   {
+    "DEC[deg]": 25.6782,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0121,
+    "Pgal": 0.0123,
+    "RA[deg]": 258.709,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:30:00"
+   },
+   {
+    "DEC[deg]": 30.2057,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0091,
+    "Pgal": 0.013,
+    "RA[deg]": 253.3218,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:45:00"
+   }
+  ]
+ },
+ "3d_nobs_targeted": {
+  "pointings": [
+   {
+    "DEC[deg]": 23.6325,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.051,
+    "Pgal": 0.0442,
+    "RA[deg]": 245.4784,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 18.8211,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.033,
+    "Pgal": 0.0269,
+    "RA[deg]": 236.7058,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:00:00"
+   },
+   {
+    "DEC[deg]": 19.6163,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0584,
+    "Pgal": 0.0794,
+    "RA[deg]": 240.0707,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:15:00"
+   },
+   {
+    "DEC[deg]": 16.5255,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.026,
+    "Pgal": 0.0297,
+    "RA[deg]": 235.9433,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:20:00"
+   },
+   {
+    "DEC[deg]": 24.9628,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0412,
+    "Pgal": 0.0285,
+    "RA[deg]": 249.2327,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:30:00"
+   },
+   {
+    "DEC[deg]": 14.3404,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0235,
+    "Pgal": 0.0234,
+    "RA[deg]": 230.4284,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:40:00"
+   },
+   {
+    "DEC[deg]": 23.0234,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0355,
+    "Pgal": 0.0327,
+    "RA[deg]": 242.9771,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 00:45:00"
+   },
+   {
+    "DEC[deg]": 14.8784,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.024,
+    "Pgal": 0.0328,
+    "RA[deg]": 233.0336,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 20.6438,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0316,
+    "Pgal": 0.0227,
+    "RA[deg]": 245.6585,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:00:00"
+   },
+   {
+    "DEC[deg]": 21.01,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.014,
+    "Pgal": 0.0067,
+    "RA[deg]": 243.5459,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:15:00"
+   },
+   {
+    "DEC[deg]": 17.2527,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0165,
+    "Pgal": 0.0234,
+    "RA[deg]": 238.3719,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:20:00"
+   },
+   {
+    "DEC[deg]": 19.0936,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0129,
+    "Pgal": 0.0168,
+    "RA[deg]": 242.6753,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:30:00"
+   },
+   {
+    "DEC[deg]": 16.5742,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0158,
+    "Pgal": 0.0169,
+    "RA[deg]": 233.8014,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:40:00"
+   },
+   {
+    "DEC[deg]": 21.5309,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0254,
+    "Pgal": 0.0223,
+    "RA[deg]": 239.2429,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 01:45:00"
+   },
+   {
+    "DEC[deg]": 12.2932,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0132,
+    "Pgal": 0.0106,
+    "RA[deg]": 230.0886,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 24.8089,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0243,
+    "Pgal": 0.0316,
+    "RA[deg]": 252.0408,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:00:00"
+   },
+   {
+    "DEC[deg]": 27.0998,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0176,
+    "Pgal": 0.0169,
+    "RA[deg]": 251.8654,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:15:00"
+   },
+   {
+    "DEC[deg]": 16.2886,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0142,
+    "Pgal": 0.0094,
+    "RA[deg]": 231.0935,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:20:00"
+   },
+   {
+    "DEC[deg]": 26.253,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0141,
+    "Pgal": 0.0159,
+    "RA[deg]": 246.6605,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:30:00"
+   },
+   {
+    "DEC[deg]": 19.5163,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0183,
+    "Pgal": 0.024,
+    "RA[deg]": 234.328,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:40:00"
+   },
+   {
+    "DEC[deg]": 26.7006,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0203,
+    "Pgal": 0.0234,
+    "RA[deg]": 255.0919,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 02:45:00"
+   },
+   {
+    "DEC[deg]": 13.6428,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0146,
+    "Pgal": 0.0111,
+    "RA[deg]": 228.1263,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 27.3615,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0056,
+    "Pgal": 0.0065,
+    "RA[deg]": 249.408,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:00:00"
+   },
+   {
+    "DEC[deg]": 22.247,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0184,
+    "Pgal": 0.0188,
+    "RA[deg]": 250.285,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:15:00"
+   },
+   {
+    "DEC[deg]": 15.2562,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.009,
+    "Pgal": 0.0115,
+    "RA[deg]": 237.3633,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:20:00"
+   },
+   {
+    "DEC[deg]": 20.8012,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0095,
+    "Pgal": 0.0097,
+    "RA[deg]": 248.1352,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:30:00"
+   },
+   {
+    "DEC[deg]": 17.2197,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0081,
+    "Pgal": 0.016,
+    "RA[deg]": 241.59,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:40:00"
+   },
+   {
+    "DEC[deg]": 28.9235,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0086,
+    "Pgal": 0.0116,
+    "RA[deg]": 253.7813,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 03:45:00"
+   },
+   {
+    "DEC[deg]": 12.0802,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0105,
+    "Pgal": 0.0143,
+    "RA[deg]": 227.4387,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:00:00"
+   },
+   {
+    "DEC[deg]": 27.283,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0146,
+    "Pgal": 0.0096,
+    "RA[deg]": 258.2069,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:00:00"
+   },
+   {
+    "DEC[deg]": 22.8051,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0057,
+    "Pgal": 0.004,
+    "RA[deg]": 252.8555,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:15:00"
+   },
+   {
+    "DEC[deg]": 13.4813,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.011,
+    "Pgal": 0.0074,
+    "RA[deg]": 235.5302,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:20:00"
+   },
+   {
+    "DEC[deg]": 29.382,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0114,
+    "Pgal": 0.0096,
+    "RA[deg]": 260.4833,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:30:00"
+   },
+   {
+    "DEC[deg]": 16.5882,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.004,
+    "Pgal": 0.005,
+    "RA[deg]": 240.1322,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 04:40:00"
+   },
+   {
+    "DEC[deg]": 21.3736,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.01,
+    "Pgal": 0.0098,
+    "RA[deg]": 237.0145,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 05:00:00"
+   },
+   {
+    "DEC[deg]": 17.0143,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0027,
+    "Pgal": 0.0051,
+    "RA[deg]": 243.1654,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 05:20:00"
+   },
+   {
+    "DEC[deg]": 29.4584,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0046,
+    "Pgal": 0.0099,
+    "RA[deg]": 263.6481,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 05:40:00"
+   },
+   {
+    "DEC[deg]": 31.6663,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0031,
+    "Pgal": 0.0039,
+    "RA[deg]": 261.234,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 06:00:00"
+   },
+   {
+    "DEC[deg]": 24.6591,
+    "Duration": 20.0,
+    "FoV": 1.5,
+    "ObsName": "SITE-B",
+    "PGW": 0.0039,
+    "Pgal": 0.0032,
+    "RA[deg]": 258.5238,
+    "Round": 1,
+    "Time[UTC]": "2024-07-06 06:20:00"
+   }
+  ]
+ },
+ "3d_targeted": {
+  "pointings": [
+   {
+    "DEC[deg]": 23.158,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0524,
+    "Pgal": 0.0693,
+    "RA[deg]": 244.0587,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:30:00"
+   },
+   {
+    "DEC[deg]": 19.6163,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0594,
+    "Pgal": 0.0794,
+    "RA[deg]": 240.0707,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 02:45:00"
+   },
+   {
+    "DEC[deg]": 24.9628,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0426,
+    "Pgal": 0.0285,
+    "RA[deg]": 249.2327,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:00:00"
+   },
+   {
+    "DEC[deg]": 21.01,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0325,
+    "Pgal": 0.01,
+    "RA[deg]": 243.5459,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:15:00"
+   },
+   {
+    "DEC[deg]": 21.5309,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0264,
+    "Pgal": 0.0223,
+    "RA[deg]": 239.2429,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:30:00"
+   },
+   {
+    "DEC[deg]": 18.8211,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0496,
+    "Pgal": 0.0323,
+    "RA[deg]": 236.7058,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 03:45:00"
+   },
+   {
+    "DEC[deg]": 22.7197,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0112,
+    "Pgal": 0.0112,
+    "RA[deg]": 241.644,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:00:00"
+   },
+   {
+    "DEC[deg]": 20.6438,
+    "Duration": 15.0,
+    "FoV": 2.0,
+    "ObsName": "SITE-A",
+    "PGW": 0.0196,
+    "Pgal": 0.0194,
+    "RA[deg]": 245.6585,
+    "Round": 1,
+    "Time[UTC]": "2024-06-16 04:15:00"
+   }
+  ]
+ },
+ "grid_2d": {
+  "pointings": [
+   {
+    "DEC[deg]": 20.10550978791599,
+    "PGW": 0.03491605093366274,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 19.788049410669572,
+    "PGW": 0.034833949693134685,
+    "RA[deg]": 239.76562499999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "PGW": 0.03473743197860145,
+    "RA[deg]": 240.82031249999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "PGW": 0.03472666014144685,
+    "RA[deg]": 241.52343749999994
+   },
+   {
+    "DEC[deg]": 19.47122063449069,
+    "PGW": 0.03470995841153183,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 20.423615363810953,
+    "PGW": 0.03469536219448481,
+    "RA[deg]": 240.46875
+   },
+   {
+    "DEC[deg]": 19.47122063449069,
+    "PGW": 0.03459702163758495,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 20.423615363810953,
+    "PGW": 0.03455773596973213,
+    "RA[deg]": 241.17187499999997
+   },
+   {
+    "DEC[deg]": 21.061817601649295,
+    "PGW": 0.03454492685962665,
+    "RA[deg]": 241.875
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "PGW": 0.034487399302418204,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "PGW": 0.03439917849983059,
+    "RA[deg]": 238.0078125
+   },
+   {
+    "DEC[deg]": 21.381942579838878,
+    "PGW": 0.03423678905563951,
+    "RA[deg]": 242.22656249999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "PGW": 0.03411387515769221,
+    "RA[deg]": 242.22656249999997
+   },
+   {
+    "DEC[deg]": 21.061817601649295,
+    "PGW": 0.03405484264615857,
+    "RA[deg]": 242.57812499999997
+   },
+   {
+    "DEC[deg]": 18.52439107386577,
+    "PGW": 0.033948244854390394,
+    "RA[deg]": 237.65624999999994
+   },
+   {
+    "DEC[deg]": 21.381942579838878,
+    "PGW": 0.033881610321859434,
+    "RA[deg]": 242.9296875
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "PGW": 0.03386294400000013,
+    "RA[deg]": 237.30468749999997
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "PGW": 0.03384726407955655,
+    "RA[deg]": 237.65624999999994
+   },
+   {
+    "DEC[deg]": 18.209956864283,
+    "PGW": 0.0336125616761461,
+    "RA[deg]": 237.30468749999997
+   },
+   {
+    "DEC[deg]": 21.702769403954846,
+    "PGW": 0.03359290829325445,
+    "RA[deg]": 243.28125
+   },
+   {
+    "DEC[deg]": 18.52439107386577,
+    "PGW": 0.0335332841661355,
+    "RA[deg]": 236.95312499999997
+   },
+   {
+    "DEC[deg]": 18.209956864283,
+    "PGW": 0.03330285011284097,
+    "RA[deg]": 236.6015625
+   },
+   {
+    "DEC[deg]": 22.02431283704216,
+    "PGW": 0.033188533267526646,
+    "RA[deg]": 243.63281249999997
+   },
+   {
+    "DEC[deg]": 21.061817601649295,
+    "PGW": 0.033005319584411594,
+    "RA[deg]": 243.28125
+   },
+   {
+    "DEC[deg]": 17.896089316234637,
+    "PGW": 0.03292540495770677,
+    "RA[deg]": 236.25
+   },
+   {
+    "DEC[deg]": 21.702769403954846,
+    "PGW": 0.03282027866890698,
+    "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "PGW": 0.0326973955002612,
+    "RA[deg]": 236.6015625
+   },
+   {
+    "DEC[deg]": 22.02431283704216,
+    "PGW": 0.03255694831245704,
+    "RA[deg]": 244.3359375
+   },
+   {
+    "DEC[deg]": 22.346587898361136,
+    "PGW": 0.03255373707726377,
+    "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 17.582776008425398,
+    "PGW": 0.03234857742056496,
+    "RA[deg]": 235.89843749999997
+   }
+  ]
+ },
+ "grid_3d": {
+  "pointings": [
+   {
+    "DEC[deg]": 19.471220634490685,
+    "ObsName": "GRID",
+    "PGal": 0.06293400523264335,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 18.839404547275457,
+    "ObsName": "GRID",
+    "PGal": 0.053943387056393836,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 19.471220634490685,
+    "ObsName": "GRID",
+    "PGal": 0.05276763404684188,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 20.105509787916,
+    "ObsName": "GRID",
+    "PGal": 0.04795889451281753,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 18.524391073865775,
+    "ObsName": "GRID",
+    "PGal": 0.04353879450590091,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 19.78804941066957,
+    "ObsName": "GRID",
+    "PGal": 0.04322859660861119,
+    "RA[deg]": 239.76562499999997
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "ObsName": "GRID",
+    "PGal": 0.039022571242843335,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 18.209956864283004,
+    "ObsName": "GRID",
+    "PGal": 0.036589019159283497,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 16.02410030815585,
+    "ObsName": "GRID",
+    "PGal": 0.03574099361815731,
+    "RA[deg]": 234.140625
+   },
+   {
+    "DEC[deg]": 20.42361536381095,
+    "ObsName": "GRID",
+    "PGal": 0.035610528259609454,
+    "RA[deg]": 239.0625
+   },
+   {
+    "DEC[deg]": 22.993394314297802,
+    "ObsName": "GRID",
+    "PGal": 0.03546331405846967,
+    "RA[deg]": 245.39062499999994
+   },
+   {
+    "DEC[deg]": 17.5827760084254,
+    "ObsName": "GRID",
+    "PGal": 0.03495897593534316,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 20.105509787916,
+    "ObsName": "GRID",
+    "PGal": 0.034927420417077526,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 15.094787099543193,
+    "ObsName": "GRID",
+    "PGal": 0.03309300733865255,
+    "RA[deg]": 233.78906249999994
+   },
+   {
+    "DEC[deg]": 15.094787099543193,
+    "ObsName": "GRID",
+    "PGal": 0.029605482656686277,
+    "RA[deg]": 233.08593749999997
+   },
+   {
+    "DEC[deg]": 22.669609871750378,
+    "ObsName": "GRID",
+    "PGal": 0.029334213148005703,
+    "RA[deg]": 245.03906249999997
+   },
+   {
+    "DEC[deg]": 18.839404547275457,
+    "ObsName": "GRID",
+    "PGal": 0.02921866578491738,
+    "RA[deg]": 238.0078125
+   },
+   {
+    "DEC[deg]": 22.669609871750378,
+    "ObsName": "GRID",
+    "PGal": 0.028735360677393053,
+    "RA[deg]": 242.9296875
+   },
+   {
+    "DEC[deg]": 19.78804941066957,
+    "ObsName": "GRID",
+    "PGal": 0.028224528925639838,
+    "RA[deg]": 240.46875
+   },
+   {
+    "DEC[deg]": 17.896089316234637,
+    "ObsName": "GRID",
+    "PGal": 0.027970040711350903,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 17.5827760084254,
+    "ObsName": "GRID",
+    "PGal": 0.027873935060587836,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 16.02410030815585,
+    "ObsName": "GRID",
+    "PGal": 0.027357436123453864,
+    "RA[deg]": 233.43749999999997
+   },
+   {
+    "DEC[deg]": 22.993394314297802,
+    "ObsName": "GRID",
+    "PGal": 0.027354446034874146,
+    "RA[deg]": 241.875
+   },
+   {
+    "DEC[deg]": 22.34658789836113,
+    "ObsName": "GRID",
+    "PGal": 0.025565393249391093,
+    "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 16.334822780685986,
+    "ObsName": "GRID",
+    "PGal": 0.025052875123571086,
+    "RA[deg]": 235.1953125
+   },
+   {
+    "DEC[deg]": 15.71386104800821,
+    "ObsName": "GRID",
+    "PGal": 0.024898084747096066,
+    "RA[deg]": 233.08593749999997
+   },
+   {
+    "DEC[deg]": 26.27681155719998,
+    "ObsName": "GRID",
+    "PGal": 0.023912492134103566,
+    "RA[deg]": 252.42187499999997
+   },
+   {
+    "DEC[deg]": 22.34658789836113,
+    "ObsName": "GRID",
+    "PGal": 0.023797391491396643,
+    "RA[deg]": 244.68749999999997
+   },
+   {
+    "DEC[deg]": 25.94447977237,
+    "ObsName": "GRID",
+    "PGal": 0.02367486472004085,
+    "RA[deg]": 252.0703125
+   },
+   {
+    "DEC[deg]": 15.40409369872547,
+    "ObsName": "GRID",
+    "PGal": 0.023424782367901926,
+    "RA[deg]": 232.734375
+   }
+  ]
+ },
+ "space_2d": {
+  "n_grid": 30,
+  "pointings": [
+   {
+    "DEC[deg]": 21.702769403954846,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03359290829325445,
+    "RA[deg]": 243.28125
+   },
+   {
+    "DEC[deg]": 22.02431283704216,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.033188533267526646,
+    "RA[deg]": 243.63281249999997
+   },
+   {
+    "DEC[deg]": 21.702769403954846,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03282027866890698,
+    "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 22.02431283704216,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03255694831245704,
+    "RA[deg]": 244.3359375
+   },
+   {
+    "DEC[deg]": 22.346587898361136,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03255373707726377,
+    "RA[deg]": 243.984375
+   }
+  ],
+  "saa": [
+   false,
+   false,
+   false,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ "space_3d": {
+  "n_grid": 30,
+  "pointings": [
+   {
+    "DEC[deg]": 22.34658789836113,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.025565393249391093,
+    "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 22.669609871750378,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.028735360677393053,
+    "RA[deg]": 242.9296875
+   },
+   {
+    "DEC[deg]": 22.34658789836113,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.023797391491396643,
+    "RA[deg]": 244.68749999999997
+   },
+   {
+    "DEC[deg]": 22.669609871750378,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.029334213148005703,
+    "RA[deg]": 245.03906249999997
+   },
+   {
+    "DEC[deg]": 22.993394314297802,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.03546331405846967,
+    "RA[deg]": 245.39062499999994
+   },
+   {
+    "DEC[deg]": 25.94447977237,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.02367486472004085,
+    "RA[deg]": 252.0703125
+   },
+   {
+    "DEC[deg]": 26.27681155719998,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.023912492134103566,
+    "RA[deg]": 252.42187499999997
+   }
+  ],
+  "saa": [
+   false,
+   false,
+   false,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ]
+ }
+}
