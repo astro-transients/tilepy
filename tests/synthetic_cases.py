@@ -87,7 +87,7 @@ mangrove = False
 algorithm = {algorithm}
 strategy = {strategy}
 doRank = False
-countPrevious = False
+countPrevious = {countPrevious}
 countSubtractedPointingsOutside = False
 [general]
 downloadMaxRetry = 0
@@ -114,6 +114,7 @@ CONFIG_DEFAULTS = {
     "HRnside": 512,
     "algorithm": "2D",
     "strategy": "integrated",
+    "countPrevious": False,
 }
 
 

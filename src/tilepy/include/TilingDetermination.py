@@ -1289,11 +1289,11 @@ def PGWinFoV_NObs(
                     if NewActiveObsTime[j] > obs_time + datetime.timedelta(hours=24):
                         SameNight[j] = False
                 else:
-                    if not obsparameters[j].useGreytime and not Tools.CheckWindow(
+                    if not obspar.useGreytime and not Tools.CheckWindow(
                         NewActiveObsTime[j], obspar
                     ):
                         SameNight[j] = False
-                    if obsparameters[j].useGreytime and not Tools.CheckWindowGrey(
+                    if obspar.useGreytime and not Tools.CheckWindowGrey(
                         NewActiveObsTime[j], obspar
                     ):
                         SameNight[j] = False
@@ -1854,11 +1854,11 @@ def PGalinFoV_NObs(
 
                 # HERE WE DETERMINE IF WE ARE STILL IN THE SAME NIGHT FOR THIS OBSERVATORY
                 # if (NewActiveObsTime[j] > Tools.NextSunrise(NewActiveObsStart[j], NewActiveObs[j])) | (NewActiveObsStart[j] > Tools.NextMoonrise(obs_time, NewActiveObs[j])):
-                if not obsparameters[j].useGreytime and not Tools.CheckWindow(
+                if not obspar.useGreytime and not Tools.CheckWindow(
                     NewActiveObsTime[j], obspar
                 ):
                     SameNight[j] = False
-                if obsparameters[j].useGreytime and not Tools.CheckWindowGrey(
+                if obspar.useGreytime and not Tools.CheckWindowGrey(
                     NewActiveObsTime[j], obspar
                 ):
                     SameNight[j] = False
