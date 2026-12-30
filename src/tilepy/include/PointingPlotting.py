@@ -770,11 +770,18 @@ def PlotAccRegion(skymap, dirName, reducedNside, Occultedpixels, first_values):
     if not path.exists():
         path.mkdir(parents=True)
 
+    if len(first_values) > 0:
+        center = (first_values["PIXRA"][0], first_values["PIXDEC"][0])
+    else:
+        # No position can be observed at all times: centre on the map maximum
+        theta, phi = hp.pix2ang(reducedNside, np.argmax(prob), nest=skymap.is_nested)
+        center = (np.rad2deg(phi), 90.0 - np.rad2deg(theta))
+
     # mpl.rcParams.update({'font.size':14})
     # hp.mollview(prob)
     hp.gnomview(
         prob,
-        rot=(first_values["PIXRA"][0], first_values["PIXDEC"][0]),
+        rot=center,
         xsize=500,
         ysize=500,
         nest=skymap.is_nested,

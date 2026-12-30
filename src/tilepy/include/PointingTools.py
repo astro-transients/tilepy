@@ -1717,9 +1717,26 @@ def PointingOverlapsRegion(coord, regionPix, nside, FOV, is_nested):
 
 
 def SubtractPointings2D(
-    tpointingFile, prob, is_nested, obspar, pixlist, pixlistHR, regionPix
+    tpointingFile,
+    prob,
+    is_nested,
+    obspar,
+    pixlist,
+    pixlistHR,
+    regionPix,
+    nside=None,
+    HRnside=None,
 ):
-    nside = obspar.reducedNside
+    """
+    Mark the pixels covered by the pointings of ``tpointingFile`` as observed.
+
+    ``nside`` is the resolution of ``prob``, ``pixlist`` and ``regionPix``,
+    ``HRnside`` the one of ``pixlistHR``. They default to
+    ``obspar.reducedNside`` and ``obspar.HRnside`` and need to be given when
+    the maps are at another resolution (see ``GetBestNSIDE``).
+    """
+    nside = obspar.reducedNside if nside is None else nside
+    HRnside = obspar.HRnside if HRnside is None else HRnside
     radius = obspar.FOV
 
     logger.info(f"Subtracting pointings from {tpointingFile}")
@@ -1776,9 +1793,7 @@ def SubtractPointings2D(
             f"Subtracting coordinates ra: {float(ra[i]):.4f}, dec: {float(dec[i]):.4f}, Pgw: {P_GW[i]:.6f} vs {prob[ipix_disc].sum():.6f}"
         )
         # Save the ipixels in HR
-        ipix_discHR = hp.query_disc(
-            obspar.HRnside, xyz, np.deg2rad(radius), nest=is_nested
-        )
+        ipix_discHR = hp.query_disc(HRnside, xyz, np.deg2rad(radius), nest=is_nested)
         for k, valuek in enumerate(ipix_discHR):
             if valuek not in pixlistHR:
                 pixlistHR.append(valuek)

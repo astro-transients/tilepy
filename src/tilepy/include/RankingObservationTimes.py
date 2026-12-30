@@ -861,8 +861,13 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
             [(pre_coords, pre_colors, "Before Optimization")]
         ):
             fig.add_subplot(1, 2, i + 1, projection="mollweide")
+            # Centred on the most probable pointing, as the ranked plot above
             hp.gnomview(
-                prob, rot=(144.844, 11.111), xsize=500, ysize=500, nest=skymap.is_nested
+                prob,
+                rot=(skycoords[0].ra.deg, skycoords[0].dec.deg),
+                xsize=500,
+                ysize=500,
+                nest=skymap.is_nested,
             )
 
             for coord, color in zip(coords, colors):
@@ -1088,7 +1093,14 @@ def PlotAccRegionTimePix(dirName, pixels_by_time, ProbaTime, times):
     plt.close()
 
 
-def PlotAccRegionTimeRadec(dirName, pixels_by_time, ProbaTime, times, nside):
+def PlotAccRegionTimeRadec(
+    dirName, pixels_by_time, ProbaTime, times, nside, is_nested=False
+):
+    """
+    Plot when each pixel of the grid can be observed, labelled by RA and Dec.
+
+    ``nside`` and ``is_nested`` describe the pixels of ``pixels_by_time``.
+    """
     path = Path(f"{dirName}/Occ_Space_Obs")
     if not path.exists():
         path.mkdir(parents=True)
@@ -1111,7 +1123,7 @@ def PlotAccRegionTimeRadec(dirName, pixels_by_time, ProbaTime, times, nside):
     colors = plt.cm.tab20(np.linspace(0, 1, len(sorted_pixels)))
 
     for y_index, (pixel, data) in enumerate(sorted_pixels):
-        theta, phi = hp.pix2ang(nside, pixel, nest=False)
+        theta, phi = hp.pix2ang(nside, pixel, nest=is_nested)
         ra = np.degrees(phi)
         dec = 90 - np.degrees(theta)
 

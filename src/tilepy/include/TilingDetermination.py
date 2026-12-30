@@ -109,6 +109,19 @@ def _check_strategy(obspar):
         )
 
 
+def _space_time_step(obspar):
+    """
+    Time between two evaluations of the satellite constraints.
+
+    The duration is divided in maxRuns steps of whole minutes, but never less
+    than one minute: a zero step (maxRuns > duration) made the loops over the
+    observation window run forever.
+    """
+    if obspar.maxRuns <= 0:
+        raise ValueError(f"maxRuns must be positive, got {obspar.maxRuns}")
+    return datetime.timedelta(minutes=max(1, int(obspar.duration / obspar.maxRuns)))
+
+
 def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     """
     Mid-level function that is called by GetSchedule to compute a observation schedule based on a 2D method.
@@ -1141,7 +1154,6 @@ def PGWinFoV_NObs(
     maxRuns = obspar.maxRuns
     # Add observed pixels to pixlist
     if PointingFile is not None:
-        print(PointingFile, prob, obspar.reducedNside, obspar.FOV, pixlist)
         pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
             PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
         )
@@ -1948,21 +1960,13 @@ def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
     radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
     # Pixels of the percentageMOC region, used to check whether a previously
     # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, obspar.reducedNside)
+    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
     maxRuns = obspar.maxRuns
 
     doPlot = obspar.doPlot
 
     # Add observed pixels to pixlist
     if PointingFile is not None:
-        # The program will crash is the if branch is executed
-        print(
-            PointingFile,
-            prob,
-            obspar.reducedNside,
-            obspar.FOV,
-            pixlist,
-        )
         pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
             PointingFile,
             prob,
@@ -1971,6 +1975,8 @@ def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
             pixlist,
             pixlistHR,
             regionPix,
+            nside=reducedNside,
+            HRnside=HRnside,
         )
 
         if obspar.countPrevious:
@@ -2048,7 +2054,7 @@ def GetBestTiles3D(skymap, nameEvent, PointingFile, galFile, obsparameters, dirN
     radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
     # Pixels of the percentageMOC region, used to check whether a previously
     # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, obspar.reducedNside)
+    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
     maxRuns = obspar.maxRuns
 
     doPlot = obspar.doPlot
@@ -2072,9 +2078,16 @@ def GetBestTiles3D(skymap, nameEvent, PointingFile, galFile, obsparameters, dirN
 
     # Add observed pixels to pixlist
     if PointingFile is not None:
-        print(PointingFile, prob, obspar.reducedNside, obspar.FOV, pixlist)
         pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
+            PointingFile,
+            prob,
+            skymap.is_nested,
+            obspar,
+            pixlist,
+            pixlistHR,
+            regionPix,
+            nside=reducedNside,
+            HRnside=HRnside,
         )
 
         if obspar.countPrevious:
@@ -2162,16 +2175,23 @@ def PGWinFoV_Space_NObs(
     radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
     # Pixels of the percentageMOC region, used to check whether a previously
     # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, obspar.reducedNside)
+    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
     maxRuns = obspar.maxRuns
 
     doPlot = obspar.doPlot
 
     # Add observed pixels to pixlist
     if PointingFile is not None:
-        print(PointingFile, prob, obspar.reducedNside, obspar.FOV, pixlist)
         pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
+            PointingFile,
+            prob,
+            skymap.is_nested,
+            obspar,
+            pixlist,
+            pixlistHR,
+            regionPix,
+            nside=reducedNside,
+            HRnside=HRnside,
         )
 
         if obspar.countPrevious:
@@ -2218,8 +2238,7 @@ def PGWinFoV_Space_NObs(
     # Iterate through time steps within the specified duration -> to be modified
     current_time = ObservationTime0
     start_time = ObservationTime0
-    step = int(obspar.duration / obspar.maxRuns)
-    step = datetime.timedelta(minutes=step)
+    step = _space_time_step(obspar)
 
     duration = obspar.duration
 
@@ -2313,6 +2332,9 @@ def PGWinFoV_Space_NObs(
         "AvailablePixPerTime": AvailablePixPerTime,
         "ProbaTime": ProbaTime,
         "Occultedpixels": Occultedpixels,
+        # NSIDE of the pixels above; differs from obspar.reducedNside when
+        # that one is left to GetBestNSIDE
+        "reducedNside": reducedNside,
     }
 
     return SuggestedPointings, result
@@ -2378,7 +2400,7 @@ def PGalinFoV_Space_NObs(
     radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
     # Pixels of the percentageMOC region, used to check whether a previously
     # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, obspar.reducedNside)
+    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
     maxRuns = obspar.maxRuns
 
     doPlot = obspar.doPlot
@@ -2402,9 +2424,16 @@ def PGalinFoV_Space_NObs(
 
     # Add observed pixels to pixlist
     if PointingFile is not None:
-        print(PointingFile, prob, reducedNside, radius, pixlist)
         pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
+            PointingFile,
+            prob,
+            skymap.is_nested,
+            obspar,
+            pixlist,
+            pixlistHR,
+            regionPix,
+            nside=reducedNside,
+            HRnside=HRnside,
         )
 
         if obspar.countPrevious:
@@ -2453,8 +2482,7 @@ def PGalinFoV_Space_NObs(
     # Iterate through time steps within the specified duration
     current_time = ObservationTime0
     start_time = ObservationTime0
-    step = int(obspar.duration / obspar.maxRuns)
-    step = datetime.timedelta(minutes=step)
+    step = _space_time_step(obspar)
 
     duration = obspar.duration
 
@@ -2571,6 +2599,9 @@ def PGalinFoV_Space_NObs(
         "AvailablePixPerTime": AvailablePixPerTime,
         "ProbaTime": ProbaTime,
         "Occultedpixels": Occultedpixels,
+        # NSIDE of the pixels above; differs from obspar.reducedNside when
+        # that one is left to GetBestNSIDE
+        "reducedNside": reducedNside,
     }
 
     return SuggestedPointings, result

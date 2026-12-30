@@ -348,7 +348,7 @@ def GetUniversalSchedule(obspar):
                 PlotAccRegion(
                     skymap,
                     str(dirName),
-                    obspar[0].reducedNside,
+                    result["reducedNside"],
                     result["Occultedpixels"],
                     result["first_values"],
                 )
@@ -364,7 +364,8 @@ def GetUniversalSchedule(obspar):
                     result["AvailablePixPerTime"],
                     result["ProbaTime"],
                     result["TestTime"],
-                    obspar[0].reducedNside,
+                    result["reducedNside"],
+                    skymap.is_nested,
                 )
 
         else:
@@ -398,7 +399,7 @@ def GetUniversalSchedule(obspar):
                 PlotAccRegion(
                     skymap,
                     str(dirName),
-                    obspar[0].reducedNside,
+                    result["reducedNside"],
                     result["Occultedpixels"],
                     result["first_values"],
                 )
@@ -414,7 +415,8 @@ def GetUniversalSchedule(obspar):
                     result["AvailablePixPerTime"],
                     result["ProbaTime"],
                     result["TestTime"],
-                    obspar[0].reducedNside,
+                    result["reducedNside"],
+                    skymap.is_nested,
                 )
                 # PlotAccRegionTimePix(dirName, AvailablePixPerTime, ProbaTime, TestTime)
                 # PlotAccRegionTimeRadec(

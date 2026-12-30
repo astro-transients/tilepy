@@ -77,7 +77,7 @@ numberSides = {numberSides}
 minimumProbCutforCatalogue = {minimumProbCutForCatalogue}
 minProbcut = {minProbcut}
 distCut = 500
-doPlot = False
+doPlot = {doPlot}
 secondRound = {secondRound}
 zenithWeighting = 0.75
 percentageMOC = 0.90
@@ -86,7 +86,9 @@ HRnside = {HRnside}
 mangrove = False
 algorithm = {algorithm}
 strategy = {strategy}
-doRank = False
+doRank = {doRank}
+alphaR = 0.9
+betaR = 0.2
 countPrevious = {countPrevious}
 countSubtractedPointingsOutside = False
 [general]
@@ -115,6 +117,8 @@ CONFIG_DEFAULTS = {
     "algorithm": "2D",
     "strategy": "integrated",
     "countPrevious": False,
+    "doPlot": False,
+    "doRank": False,
 }
 
 
