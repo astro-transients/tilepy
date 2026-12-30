@@ -100,10 +100,10 @@ Package including functions to perform GW follow-up scheduling and simulations i
           - moonDown: altitude of the Moon in deg to define darkness conditions (for astronomic darkness moonDown= -0.5)
           - moonGrey: altitude of the Moon in deg to define greyness conditions
           - moonPhase: phase of the Moon to define greyness conditions
-          - minMoonSourceSeparation: minimum separation Source-Moon in deg to define greyness conditions
-          - maxMoonSourceSeparation: max separation Source-Moon in deg to define greyness conditions
+          - minMoonSourceSeparation: minimum separation Source-Moon in deg in grey time, i.e. while the Moon is above moonDown
+          - maxMoonSourceSeparation: max separation Source-Moon in deg in grey time (360 if not given)
           - EarthDown: (space) margin in deg added around the Earth disc occulting the sky
-          - SAAThreshold: (space) magnetic field strength in nT below which the satellite is considered to be in the South Atlantic Anomaly and does not observe (computed with the IGRF coefficients of the dataset directory; 0 disables the check)
+          - SAAThreshold: (space) strength of the geomagnetic field in nT below which the satellite is considered to be in the South Atlantic Anomaly and does not observe; 0 disables the check. The field is the complete IGRF at the position of the satellite and the date of the observation, from the coefficient file of the dataset directory (`igrf13coeffs.txt`, or the one given with `igrfcoeffs`). At 500 km altitude, 21000 to 22000 nT covers the anomaly over South America and the South Atlantic
 
         - [operations]
           - maxZenith: max zenith angle which will be considered as accessible sky
