@@ -785,6 +785,9 @@ def _DownloadEphemeris(homeDir):
 class Observer:
     """Class to store information and handle operation related to the observatory used for the observations."""
 
+    # Interval between the altitudes sampled to find risings and settings (days)
+    search_step_days = 10 / (24 * 60)
+
     def __init__(
         self,
         longitude,
@@ -1069,7 +1072,8 @@ class Observer:
 
         time_interval_sun = []
         for i in range(min(nb_observation_night, len(set_time))):
-            if set_time[i] < rise_time[i]:
+            # No rising follows the last setting when it is the end of the range
+            if i < len(rise_time) and set_time[i] < rise_time[i]:
                 time_interval_sun.append([set_time[i], rise_time[i]])
             elif i < (len(set_time) - 1):
                 time_interval_sun.append([set_time[i], rise_time[i + 1]])
@@ -1195,6 +1199,11 @@ class Observer:
             self.observatory_location,
             horizon_degrees=horizon,
         )
+        # The search samples the altitude at this interval and misses a rising
+        # and a setting that both fall between two samples. The 6 hours of
+        # skyfield are longer than a summer night at mid latitudes and than the
+        # time the Moon spends above a high limit
+        f.step_days = self.search_step_days
         time, rising_indicator = almanac.find_discrete(
             self.timescale_converter.from_datetime(start_time),
             self.timescale_converter.from_datetime(stop_time),
