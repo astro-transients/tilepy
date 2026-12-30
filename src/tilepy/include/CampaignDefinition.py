@@ -29,7 +29,52 @@ from astropy.coordinates import EarthLocation
 
 from .UserConstraints import LoadUserConstraints
 
-__all__ = ["ObservationParameters", "set_gaussian_source"]
+__all__ = ["ObservationParameters", "check_durations", "set_gaussian_source"]
+
+# Resolution of the times of the ranking files and of the exposure lengths
+TIME_RESOLUTIONS = ("minutes", "seconds")
+
+
+def check_durations(obspar):
+    """
+    Check the exposure lengths of an observatory before it is scheduled.
+
+    An observatory on the ground needs a positive ``duration`` and a positive
+    ``minDuration``: the second one decides when the night starts (it must be
+    dark for that long) and how short an exposure cut by a veto window or by
+    the end of the night may be, so that zero would schedule exposures of no
+    length. A satellite needs a positive ``duration``; without ``minDuration``
+    its exposures are never shortened. A grid has no times and is not checked.
+
+    Raises
+    ------
+    ValueError
+        If a length is missing, zero, negative or not a number.
+    """
+    base = getattr(obspar, "base", None)
+    if base == "grid":
+        return
+    name = getattr(obspar, "obs_name", None) or "the observatory"
+    duration = getattr(obspar, "duration", None)
+    minimum = getattr(obspar, "minDuration", None)
+    if duration is None or not duration > 0:
+        raise ValueError(
+            f"'duration' of {name} must be a positive number of minutes, "
+            f"got {duration!r}. Set it in the [operations] section."
+        )
+    if base == "space":
+        if minimum is not None and minimum < 0:
+            raise ValueError(
+                f"'minDuration' of {name} must be a positive number of minutes, "
+                f"got {minimum!r}. Leave it out to require complete exposures."
+            )
+        return
+    if minimum is None or not minimum > 0:
+        raise ValueError(
+            f"'minDuration' of {name} must be a positive number of minutes, "
+            f"got {minimum!r}. It is the shortest exposure worth taking; set it "
+            "in the [operations] section."
+        )
 
 
 def set_gaussian_source(obspar, ra, dec, sigma, name="gaussian_event"):
@@ -144,6 +189,7 @@ class ObservationParameters:
         base=None,
         stationsurl=None,
         nside=None,
+        timeResolution="minutes",
     ):
         self.obs_name = obs_name
         self.event_name = event_name
@@ -211,6 +257,9 @@ class ObservationParameters:
         # Download arguments
         self.downloadMaxRetry = downloadMaxRetry
         self.downloadWaitPeriodRetry = downloadWaitPeriodRetry
+
+        # "minutes" or "seconds": see README, [general] section
+        self.timeResolution = self._time_resolution(timeResolution)
 
         # Characteristics of the event
         self.MO = MO
@@ -315,6 +364,15 @@ class ObservationParameters:
         self.nside = nside
         self.vetoWindowsFile = vetoWindowsFile
 
+    @staticmethod
+    def _time_resolution(value):
+        resolution = str(value).strip().lower()
+        if resolution not in TIME_RESOLUTIONS:
+            raise ValueError(
+                f"timeResolution must be 'minutes' or 'seconds', got {value!r}"
+            )
+        return resolution
+
     def from_configfile(self, filepath):
         """
         Update instance attributes from a configuration (.ini) file.
@@ -327,6 +385,10 @@ class ObservationParameters:
         ------
         FileNotFoundError
             If the file does not exist or cannot be read.
+        ValueError
+            If ``duration`` or ``minDuration`` is given and is not a positive
+            number of minutes, or ``timeResolution`` is neither ``minutes``
+            nor ``seconds``.
 
         """
         ##################
@@ -377,6 +439,19 @@ class ObservationParameters:
         self.maxNights = int(parser.get(section, "maxNights", fallback=0))
         self.duration = float(parser.get(section, "duration", fallback=0))
         self.minDuration = float(parser.get(section, "minduration", fallback=0))
+        if self.base != "grid":
+            # A value that is given must be usable. One that is missing is
+            # reported by check_durations when a schedule is asked for: a
+            # file can be read for other purposes without these options.
+            for option, value in (
+                ("duration", self.duration),
+                ("minDuration", self.minDuration),
+            ):
+                if parser.has_option(section, option) and not value > 0:
+                    raise ValueError(
+                        f"'{option}' in {cfg} must be a positive number of "
+                        f"minutes, got {parser.get(section, option)!r}."
+                    )
         self.useGreytime = parser.getboolean(section, "useGreytime", fallback=0)
         self.minSlewing = float(parser.get(section, "minSlewing", fallback=0))
         self.shape = parser.get(section, "shape", fallback=None)
@@ -423,6 +498,9 @@ class ObservationParameters:
         )
         if parser.has_option(section, "eventName"):
             self.event_name = parser.get(section, "eventName")
+        self.timeResolution = self._time_resolution(
+            parser.get(section, "timeResolution", fallback="minutes")
+        )
 
     def from_args(
         self,

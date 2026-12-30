@@ -611,7 +611,7 @@
    },
    {
     "DEC[deg]": 26.6101,
-    "Duration": 14.283333333333333,
+    "Duration": 14.0,
     "FoV": 2.0,
     "ObsName": "SITE-A",
     "PGW": 0.0066,
@@ -1624,7 +1624,7 @@
    },
    {
     "DEC[deg]": 29.382,
-    "Duration": 14.283333333333333,
+    "Duration": 14.0,
     "FoV": 2.0,
     "ObsName": "SITE-A",
     "PGW": 0.0114,

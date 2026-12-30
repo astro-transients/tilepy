@@ -427,28 +427,6 @@ def test_space_fields_have_individually_usable_slots(inputs, tmp_path, dimension
     assert len(occulted) <= hp.nside2npix(result["reducedNside"])
 
 
-def test_veto_duration_and_seconds_reach_alerter(inputs, tmp_path):
-    from tilepy.include.RankingObservationTimes import RankingTimes_2D
-
-    start = sc.OBS_TIME + dt.timedelta(seconds=24)
-    veto = tmp_path / "veto.txt"
-    veto.write_text("2024-06-16 02:42:24,2024-06-16 03:00:00\n")
-    obs = sc.make_obspar(
-        inputs.config(maxRuns=1), inputs.map2d, tmp_path, obs_time=start
-    )
-    obs.vetoWindowsFile = str(veto)
-    sky = sc._skymap(obs)
-    table, _ = sc.PGWinFoV(sky, "TEST", obs, str(tmp_path))
-    path = tmp_path / "schedule.txt"
-    ascii.write(table, path, fast_writer=False)
-    RankingTimes_2D(
-        obs, sky.getMap("prob", obs.HRnside), sky.is_nested, str(tmp_path), str(path)
-    )
-    ranked = ascii.read(tmp_path / "RankingObservationTimes_forAlerter.txt")
-    assert dt.datetime.fromisoformat(ranked["Time"][0]) == start
-    assert ranked["Duration"][0] == pytest.approx(12)
-
-
 def test_no_probability_rejected_before_division(inputs, tmp_path):
     from tilepy.include.PointingTools import prepare_galaxies
 

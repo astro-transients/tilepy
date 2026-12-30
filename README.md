@@ -111,7 +111,7 @@ Package including functions to perform GW follow-up scheduling and simulations i
           - maxRuns: maximum number of tiles per observatory
           - maxNights: total number of nights considered
           - duration: ground exposure per tile in minutes. For space scheduling this sets the total window in minutes. Each exposure uses one step of duration / maxRuns rounded down to whole minutes, with a minimum step of one minute. Both endpoints must be visible and outside the SAA. The output gives each assigned UTC start and duration.
-          - minDuration: minimal duration of tile if standard exposure is not available (e.g. at the end of the night)
+          - minDuration: shortest exposure in minutes, taken when a complete one does not fit (before a veto window, at the end of the night). An observatory on the ground needs a positive value: it also sets the start of the night, which is the first time it is dark for that long. `duration` and `minDuration` of zero or less are refused. A shortened exposure is written in whole minutes, rounded down (see `timeResolution`). A satellite without `minDuration` only takes complete exposures.
           - useGreytime: flag to schedule greyness observations in addition to darkness
           - minSlewing: (not used yet)
           - shape: (not used yet, the shape of the FoV is given by numberSides)
@@ -141,13 +141,13 @@ Package including functions to perform GW follow-up scheduling and simulations i
         - [general]
           - downloadMaxRetry: number of new attempts if the download of the sky map fails
           - downloadWaitPeriodRetry: time in seconds between two download attempts
+          - timeResolution: `minutes` (default) or `seconds`. With `minutes`, the ranking files give the times as `HH:MM` and a shortened exposure is rounded down to whole minutes. With `seconds`, the ranking files keep the seconds and the exposure lengths are exact. The schedule files (`SuggestedPointings_*.txt`) give the start of each exposure to the second in both cases.
           - eventName: (optional) name of the event
 
 ## Running tilepy offline or behind a firewall
 
 tilepy needs two reference files that are normally obtained automatically. No manual step is required on a machine with internet access.
 
-- **Sky map**, when it is given as a URL. It is saved in the working directory under a name that starts with a prefix derived from the URL. If a later download of the same URL fails, that file is used and a warning is logged; it can be older than the map now on the server. A map given as a local file needs no network.
 - **Planetary ephemeris (`de440s.bsp`)**, used to compute the dark-time windows. It is downloaded once from JPL into `~/.skyfield/`. Without access to the JPL server, either copy the file to `~/.skyfield/`, set the environment variable `TILEPY_EPHEMERIS` to the path of an ephemeris file, or install the bundled ephemeris with `pip install "tilepy[offline]"`.
 - **Earth orientation parameters (`finals2000A`)**, used by Astropy for coordinate transformations. Astropy tries to download a recent version and otherwise uses the table shipped with the `astropy-iers-data` package, so nothing has to be configured. On a machine that stays offline, update that package from time to time (`pip install -U astropy-iers-data`), and add the following lines before importing tilepy to skip the download attempts:
 
@@ -158,6 +158,8 @@ iers.conf.auto_download = False
 ```
 
 See the [installation guide](https://tilepy.readthedocs.io/) for details.
+
+A sky map given as a URL is saved in the working directory under a name that starts with a prefix derived from the URL. If a later download of the same URL fails, that file is used and a warning is logged; it can be older than the map now on the server. A map given as a local file needs no network.
 
 ## Help
 If you find any problem, please open a new issue in the project main page to document it. You can of course also directly create a Pull Request with new features.

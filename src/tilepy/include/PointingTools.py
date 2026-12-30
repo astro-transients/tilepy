@@ -24,6 +24,7 @@ import csv
 import datetime
 import functools
 import logging
+import math
 import os
 from pathlib import Path
 
@@ -178,7 +179,7 @@ class Tools:
     # _SUN_BLOCK seconds counted from _EPOCH (see _SunIsUp)
     _SUN_STEP = 600
     _SUN_BLOCK = 21600
-    _EPOCH = datetime.datetime(1970, 1, 1)  # noqa: DTZ001 (naive UTC samples)
+    _EPOCH = datetime.datetime(1970, 1, 1)
 
     @classmethod
     def _SunIsUp(cls, obsTime, obspar):
@@ -1370,6 +1371,50 @@ def get_lvk_uniq_maps(sky_map, Order, map_names="all"):
     return maps
 
 
+def exposure_minutes(minutes, obspar, nominal=None):
+    """
+    Length of an exposure as it is written to a schedule, in minutes.
+
+    A complete exposure has the configured length. One that was shortened (it
+    ends at a veto window, at the end of the observing window or, for a
+    satellite, at the entry into the South Atlantic Anomaly) is rounded down
+    to whole minutes, so that it never runs into what cut it. With
+    ``timeResolution = seconds`` the exact length is written instead.
+
+    Parameters
+    ----------
+    minutes : float
+        Time available for the exposure.
+    obspar : ObservationParameters
+        ``timeResolution`` and ``minDuration`` are used, and ``duration``
+        unless ``nominal`` is given.
+    nominal : float, optional
+        Length of a complete exposure in minutes, ``obspar.duration`` by
+        default.
+
+    Returns
+    -------
+    float
+        Length of the exposure in minutes.
+    """
+    nominal = obspar.duration if nominal is None else nominal
+    if minutes >= nominal:
+        return float(nominal)
+    if getattr(obspar, "timeResolution", "minutes") == "seconds":
+        return float(minutes)
+    whole = float(math.floor(minutes))
+    # A minimum that is not a whole number of minutes is kept
+    minimum = getattr(obspar, "minDuration", None) or 0
+    return float(minimum) if whole < minimum <= minutes else whole
+
+
+def _schedule_runs(runs, obspar, with_duration):
+    """The runs of `Observer.get_time_window`, with the lengths written to the schedule."""
+    if not with_duration:
+        return runs
+    return [(start, exposure_minutes(minutes, obspar)) for start, minutes in runs]
+
+
 def NightDarkObservation(time, obspar, with_duration=False):
     """Function that searches for an array of observation times that fulfilled darkness condition and window"""
 
@@ -1387,12 +1432,13 @@ def NightDarkObservation(time, obspar, with_duration=False):
         excluded_time_windows = GetExcludedTimeWindows(obspar.vetoWindowsFile)
     else:
         excluded_time_windows = []
-    return obs.get_time_window(
+    runs = obs.get_time_window(
         start_time=time,
         nb_observation_night=obspar.maxNights,
         excluded_time_windows=excluded_time_windows,
         with_duration=with_duration,
     )
+    return _schedule_runs(runs, obspar, with_duration)
 
 
 def NightDarkObservationwithGreyTime(time, obspar, with_duration=False):
@@ -1411,12 +1457,13 @@ def NightDarkObservationwithGreyTime(time, obspar, with_duration=False):
         excluded_time_windows = GetExcludedTimeWindows(obspar.vetoWindowsFile)
     else:
         excluded_time_windows = []
-    return obs.get_time_window(
+    runs = obs.get_time_window(
         start_time=time,
         nb_observation_night=obspar.maxNights,
         excluded_time_windows=excluded_time_windows,
         with_duration=with_duration,
     )
+    return _schedule_runs(runs, obspar, with_duration)
 
 
 def GetSatelliteName(satellitename, stationsurl):

@@ -65,7 +65,7 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
-def LoadPointingFile(tpointingFile):
+def LoadPointingFile(tpointingFile, time_resolution="minutes"):
     """
     Load pointings from a file.
 
@@ -76,6 +76,10 @@ def LoadPointingFile(tpointingFile):
     ----------
     tpointingFile : str
         Path to the pointing file to load.
+    time_resolution : str, optional
+        ``"minutes"`` (default): the times are given as ``YYYY-MM-DD HH:MM``,
+        the seconds are dropped. ``"seconds"``: the times are kept as they
+        are in the file. This is the ``timeResolution`` of the configuration.
 
     Returns
     -------
@@ -94,8 +98,8 @@ def LoadPointingFile(tpointingFile):
     """
 
     logger.info(f"Loading pointings from {tpointingFile}")
-    # Preserve the accepted duration and UTC seconds. Older files use a
-    # separate date and time or other column names in the same order.
+    # Older files use a separate date and time or other column names in the
+    # same order.
     data = ascii.read(tpointingFile, format="basic", guess=False)
     if "Time[UTC]" in data.colnames:
         times, ra, dec = data["Time[UTC]"], data["RA[deg]"], data["DEC[deg]"]
@@ -105,6 +109,10 @@ def LoadPointingFile(tpointingFile):
         if len(data) and ":" not in str(times[0]):
             times = [f"{date} {clock}" for date, clock in zip(times, ra)]
             ra, dec = data[third], data[data.colnames[3]]
+    times = [str(time) for time in times]
+    if time_resolution != "seconds":
+        # 2024-06-16 02:30:24 -> 2024-06-16 02:30
+        times = [":".join(time.split(":")[:2]) for time in times]
     Pointings = Table(
         [np.arange(len(data)), times, ra, dec],
         names=("Pointing", "Time", "RA[deg]", "DEC[deg]"),
@@ -795,7 +803,7 @@ def RankingTimes(obspar, skymap, cat, dirName, PointingFile):
     """
     ObservationTime = obspar.obsTime
     ObsArray = obspar.obs_name
-    point = LoadPointingFile(PointingFile)
+    point = LoadPointingFile(PointingFile, getattr(obspar, "timeResolution", "minutes"))
 
     ################################################################
 
@@ -828,7 +836,7 @@ def RankingTimes_2D(obspar, prob, is_nested, dirName, PointingFile):
     ObservationTime = obspar.obsTime
     ObsArray = obspar.obs_name
 
-    point = LoadPointingFile(PointingFile)
+    point = LoadPointingFile(PointingFile, getattr(obspar, "timeResolution", "minutes"))
 
     ################################################################
 

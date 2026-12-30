@@ -34,6 +34,7 @@ from astropy.table import Table
 from tilepy.progress import report
 
 from ._fast import CoveredPixels
+from .CampaignDefinition import check_durations
 from .MaskingTools import (
     FulfillsRequirement,
     FulfillsRequirementGreyObservations,
@@ -66,6 +67,7 @@ from .PointingTools import (
     SubtractPointings2D,
     Tools,
     TransformRADecToPix,
+    exposure_minutes,
     prepare_galaxies,
     previous_fields,
 )
@@ -152,6 +154,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     # Main parameters
 
     logger.info(f"Obspar:\n{obspar}")
+    check_durations(obspar)
 
     RAarray = []
     DECarray = []
@@ -592,6 +595,7 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
     # Main Parameters
     logger.info(f"Obspar:\n{obspar}")
     _check_strategy(obspar)
+    check_durations(obspar)
 
     # load galaxy catalog from local file
     if not obspar.mangrove:
@@ -874,12 +878,14 @@ def _site_runs(obs, start, deadline, remaining):
             end = start + datetime.timedelta(seconds=lo)
         if end <= start or end - start < min(step, minimum):
             break
-        yield start, obs, (end - start).total_seconds() / 60
+        yield start, obs, exposure_minutes((end - start).total_seconds() / 60, obs)
         start = end
 
 
 def _campaign_runs(obsparameters, requested, previous, remaining):
     """Merge site timelines stably. Only a committed pointing uses a run."""
+    for site in obsparameters:
+        check_durations(site)
     initial, _, sites, starts = ObservationStartperObs(obsparameters, requested)
     runs = []
     for site, start in zip(sites, starts):
