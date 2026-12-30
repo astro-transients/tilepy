@@ -21,6 +21,7 @@
 
 import astropy.units as u
 import healpy as hp
+import mhealpy as mh
 import numpy as np
 from astropy.coordinates import SkyCoord
 from ligo.skymap import moc
@@ -30,6 +31,97 @@ from scipy.stats import norm
 from tilepy.include.PointingTools import Tools
 
 __all__ = ["SkyMap"]
+
+
+def _has_fast_resampling(raw_map, nside):
+    """
+    Tell if `_resample_flat_map` gives what mhealpy does for a map.
+
+    Parameters
+    ----------
+    raw_map : object
+        The map, as given by a reader.
+    nside : int
+        Resolution the map is requested at.
+
+    Returns
+    -------
+    bool
+        True for the single-resolution density maps of mhealpy, in double
+        precision at any resolution and in single precision when no pixels
+        have to be merged.
+
+    """
+
+    if (
+        not isinstance(raw_map, mh.HealpixMap)
+        or raw_map.is_moc
+        or not raw_map.density()
+        or not hp.isnsideok(nside, nest=True)
+    ):
+        return False
+    dtype = raw_map.data.dtype
+    if dtype.kind != "f":
+        return False
+    # Merged pixels are a sum, that mhealpy rounds in single or in double
+    # precision depending on the ordering when the map is in single precision
+    return dtype.itemsize == 8 or (dtype.itemsize == 4 and nside >= raw_map.nside)
+
+
+def _resample_flat_map(data, nside, nest):
+    """
+    Change the resolution of a single-resolution HEALPix map of densities.
+
+    This gives the values of ``mhealpy.HealpixMap.rasterize`` for the maps
+    accepted by `_has_fast_resampling`, without its loop over the pixels: the
+    pixels that are split take the value of their parent and the pixels that
+    are merged the mean of their children.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        Values of the pixels.
+    nside : int
+        Resolution of the output map, a power of two.
+    nest : bool
+        True if the pixels are in NESTED ordering, False for RING. The output
+        has the same ordering.
+
+    Returns
+    -------
+    numpy.ndarray
+        Values of the pixels at the new resolution.
+
+    """
+
+    nside_in = hp.npix2nside(data.size)
+    if nside == nside_in:
+        return data.copy()
+
+    # The children of a pixel are consecutive in NESTED ordering only
+    data = np.asarray(data, dtype=np.float64)
+    if not nest:
+        data = hp.reorder(data, r2n=True)
+
+    if nside > nside_in:
+        resampled = np.repeat(data, (nside // nside_in) ** 2)
+    else:
+        nb_children = (nside_in // nside) ** 2
+        children = data.reshape(-1, nb_children)
+        resampled = np.empty(children.shape[0])
+        # The children are added one after the other starting from zero, as
+        # mhealpy does: the pairwise summation of numpy.sum rounds
+        # differently. A few thousand pixels at a time, to keep the running
+        # sums small in memory.
+        step = max(1, 2**18 // nb_children)
+        for start in range(0, resampled.size, step):
+            running_sums = np.add.accumulate(children[start : start + step], axis=1)
+            resampled[start : start + step] = 0.0 + running_sums[:, -1]
+        resampled /= nb_children
+
+    if not nest:
+        resampled = hp.reorder(resampled, n2r=True)
+    return resampled
 
 
 class SkyMap:
@@ -208,21 +300,13 @@ class SkyMap:
                 self.rasterized_map_cache[cache_entry] = moc.rasterize(
                     moc_data, order=hp.nside2order(nside)
                 )["PROBDENSITY"]
-            # Regular RING-to-RING upsampling is a common path for the
-            # cascade maps. healpy.ud_grade avoids the generic mhealpy
-            # rasterization overhead while preserving density values.
-            elif (
-                getattr(raw_map, "is_ring", False)
-                and output_scheme == "RING"
-                and nside > raw_map.nside
-            ):
-                self.rasterized_map_cache[cache_entry] = hp.ud_grade(
-                    raw_map.data,
-                    nside_out=nside,
-                    order_in="RING",
-                    order_out="RING",
-                    power=None,
-                    dtype=np.float64,
+            # mhealpy rasterizes single-resolution maps with a Python loop
+            # over the pixels, which takes from a tenth of a second to a
+            # minute for the maps of the alerts. The same values are
+            # computed with numpy.
+            elif _has_fast_resampling(raw_map, nside):
+                self.rasterized_map_cache[cache_entry] = _resample_flat_map(
+                    raw_map.data, nside, nest=raw_map.is_nested
                 )
             else:
                 self.rasterized_map_cache[cache_entry] = raw_map.rasterize(
