@@ -1398,7 +1398,7 @@ def PGalinFoV_NObs(
     else:
         # tGals_aux = tGals
         (
-            ra,
+            _ra,
             _dec,
             tGals,
             AlreadyObservedPgw,
@@ -1416,7 +1416,6 @@ def PGalinFoV_NObs(
             nside,
             regionPix,
         )
-        maxRuns = obspar.maxRuns - len(ra)
         sumPGW = sum(AlreadyObservedPgw)
         sumPGAL = sum(AlreadyObservedPgal)
         if obspar.countPrevious:

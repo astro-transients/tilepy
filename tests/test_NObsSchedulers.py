@@ -99,3 +99,37 @@ def test_greytime_flag_of_the_scheduled_observatory_is_used(
     assert set(pointings["ObsName"]) == {"SITE-A", "SITE-B"}
     assert pointings["ObsName"][0] == "SITE-A"
     assert calls == {"dark": {"SITE-A"}, "grey": {"SITE-B"}}
+
+
+# ---------------------------------------------------------------------------
+# Previous pointings reduce maxRuns only if countPrevious is set
+# ---------------------------------------------------------------------------
+
+PREVIOUS = """Time[UTC] RA[deg] DEC[deg] PGW Round ObsName Duration FoV
+"2024-07-05 22:00:00" 240.1172 20.1055 0.0594 1 SITE-A 15 2.0
+"2024-07-05 22:15:00" 236.6016 18.2100 0.0560 1 SITE-A 15 2.0
+"""
+
+
+@pytest.mark.parametrize("count_previous", [False, True])
+@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
+def test_previous_pointings_and_max_runs(inputs, tmp_path, is3D, count_previous):
+    pointing_file = tmp_path / "previous.txt"
+    pointing_file.write_text(PREVIOUS)
+    obspars = make_obspars(
+        inputs,
+        tmp_path,
+        is3D,
+        [
+            {**site, "maxRuns": 3, "countPrevious": count_previous}
+            for site in (sc.SITE_A, sc.SITE_B)
+        ],
+    )
+
+    pointings = run(inputs, tmp_path, is3D, obspars, str(pointing_file))
+
+    # maxRuns is per observatory; the two previous pointings are both inside
+    # the region, so they use up two of the three runs when they are counted
+    expected = 1 if count_previous else 3
+    for site in (sc.SITE_A, sc.SITE_B):
+        assert sum(pointings["ObsName"] == site["name"]) == expected
