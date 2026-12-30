@@ -240,3 +240,24 @@ def test_user_constraint_vetoing_everything(tmp_path, input_files, scheduler, st
     )
 
     assert len(pointings) == 0
+
+
+# ---------------------------------------------------------------------------
+# The 3D schedulers need a strategy
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "scheduler",
+    [run_pgalinfov, run_pgalinfov_nobs],
+    ids=["PGalinFoV", "PGalinFoV_NObs"],
+)
+def test_missing_strategy_is_an_error(tmp_path, input_files, scheduler, monkeypatch):
+    # A configuration without "strategy" used to return an empty schedule
+    # without any message
+    monkeypatch.setattr(
+        "test_PGalinFoV.CONFIG", CONFIG.replace("strategy = {strategy}\n", "")
+    )
+
+    with pytest.raises(ValueError, match="strategy = integrated"):
+        scheduler(tmp_path, input_files, None, False)

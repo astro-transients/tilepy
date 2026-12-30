@@ -209,7 +209,7 @@ class GaussianMapReader(MapReader):
         ra_deg = float(obspar.raSource)
         dec_deg = float(obspar.decSource)
         sigma_deg = float(obspar.sigmaSource)
-        self.nside = int(getattr(obspar, "nside", 64))
+        self.nside = int(getattr(obspar, "nside", None) or 64)
 
         npix = hp.nside2npix(self.nside)
 
@@ -262,7 +262,7 @@ class LocProbMapReader(MapReader):
         self.has3D = False
         self.prob_density = True
 
-        self.nside = getattr(obspar, "nside", 128)
+        self.nside = getattr(obspar, "nside", None) or 128
 
         skymap_localisation = obspar.skymap
         parsed_localisation = urlparse(skymap_localisation)
@@ -596,7 +596,7 @@ class MapReaderLegacy:
         dec_deg = float(obspar.decSource)
         sigma_deg = float(obspar.sigmaSource)
 
-        self.nside = int(getattr(obspar, "nside", 64))
+        self.nside = int(getattr(obspar, "nside", None) or 64)
 
         npix = hp.nside2npix(self.nside)
 

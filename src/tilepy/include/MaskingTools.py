@@ -216,8 +216,12 @@ def FulfillsRequirement(theseGals, obspar, UsePix, time=None):
 
     if obspar.strategy == "targeted":
         testedProba = "dp_dV"
-    if obspar.strategy == "integrated":
+    elif obspar.strategy == "integrated":
         testedProba = "dp_dV_FOV"
+    else:
+        raise ValueError(
+            f"strategy must be 'integrated' or 'targeted', got {obspar.strategy!r}"
+        )
 
     for minz_aux in range(int(maxz), 5, -5):
         tmpmask = alt > 90 - (minz_aux)

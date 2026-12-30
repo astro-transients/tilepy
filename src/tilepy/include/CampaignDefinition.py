@@ -148,6 +148,9 @@ class ObservationParameters:
         vetoWindowsFile=None,
         countSubtractedPointingsOutside=False,
         userConstraints=None,
+        base=None,
+        stationsurl=None,
+        nside=None,
     ):
         self.obs_name = obs_name
         self.event_name = event_name
@@ -155,6 +158,10 @@ class ObservationParameters:
         self.lon = lon
         self.height = height
         self.location = EarthLocation(lat=self.lat, lon=self.lon, height=self.height)
+        # "space", "grid" or None (ground-based observatory)
+        self.base = base
+        # Location of the TLE file of a space observatory
+        self.stationsurl = stationsurl
         self.wobbleOffset = wobbleOffset * u.deg
 
         # Visibility
@@ -221,6 +228,8 @@ class ObservationParameters:
         self.raSource = None
         self.decSource = None
         self.sigmaSource = None
+        # NSIDE of the map built in "gaussian" and "locprob" modes
+        self.nside = nside
 
         self.vetoWindowsFile = vetoWindowsFile
         self.countSubtractedPointingsOutside = countSubtractedPointingsOutside
@@ -314,38 +323,52 @@ class ObservationParameters:
         self.vetoWindowsFile = vetoWindowsFile
 
     def from_configfile(self, filepath):
-        """Update instance attributes using parsed command-line arguments."""
+        """
+        Update instance attributes from a configuration (.ini) file.
+
+        Options that are not in the file keep the fallback values used below;
+        optional text options (``name``, ``base``, ``stationsurl``, ``shape``,
+        ``algorithm``, ``strategy``) are ``None`` when absent.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the file does not exist or cannot be read.
+
+        """
         ##################
         cfg = filepath
         parser = ConfigParser()
-        parser.read(cfg)
-        parser.sections()
+        if not parser.read(cfg):
+            raise FileNotFoundError(f"Configuration file {cfg} not found.")
         section = "observatory"
-        self.obs_name = str(parser.get(section, "name", fallback=None))
+        self.obs_name = parser.get(section, "name", fallback=None)
         self.lat = float(parser.get(section, "lat", fallback=0)) * u.deg
         self.lon = float(parser.get(section, "lon", fallback=0)) * u.deg
         self.height = float(parser.get(section, "height", fallback=0)) * u.m
         self.location = EarthLocation(lat=self.lat, lon=self.lon, height=self.height)
-        self.base = str(parser.get(section, "base", fallback=None))
-        self.stationsurl = str(parser.get(section, "stationsurl", fallback=None))
+        self.base = parser.get(section, "base", fallback=None)
+        self.stationsurl = parser.get(section, "stationsurl", fallback=None)
         self.wobbleOffset = (
             float(parser.get(section, "wobbleoffset", fallback=0)) * u.deg
         )
 
         section = "visibility"
-        self.sunDown = int(parser.get(section, "sundown", fallback=0))
+        # Angles and thresholds are floats: int() used to reject e.g. "-18.5"
+        self.sunDown = float(parser.get(section, "sundown", fallback=0))
         self.moonDown = float(parser.get(section, "moondown", fallback=0))
         self.EarthDown = float(parser.get(section, "earthdown", fallback=0))
         # Altitude in degrees
-        self.moonGrey = int(parser.get(section, "moongrey", fallback=0))
-        self.moonPhase = int(parser.get(section, "moonphase", fallback=0))  # Phase in %
-        self.minMoonSourceSeparation = int(
+        self.moonGrey = float(parser.get(section, "moongrey", fallback=0))
+        # Phase in %
+        self.moonPhase = float(parser.get(section, "moonphase", fallback=0))
+        self.minMoonSourceSeparation = float(
             parser.get(section, "minmoonsourceseparation", fallback=0)
         )  # Separation in degrees
-        self.maxMoonSourceSeparation = int(
+        self.maxMoonSourceSeparation = float(
             parser.get(section, "maxmoonsourceseparation", fallback=0)
         )  # Max separation in degrees
-        self.SAAThreshold = int(parser.get(section, "SAAThreshold", fallback=0))
+        self.SAAThreshold = float(parser.get(section, "SAAThreshold", fallback=0))
         # Optional: only set when present, constraints set in python are kept
         if parser.has_option(section, "userConstraints"):
             self.userConstraints = LoadUserConstraints(
@@ -362,9 +385,9 @@ class ObservationParameters:
         self.minDuration = float(parser.get(section, "minduration", fallback=0))
         self.useGreytime = parser.getboolean(section, "useGreytime", fallback=0)
         self.minSlewing = float(parser.get(section, "minSlewing", fallback=0))
-        self.shape = str(parser.get(section, "shape", fallback=None))
+        self.shape = parser.get(section, "shape", fallback=None)
         self.numberSides = int(parser.get(section, "numberSides", fallback=0))
-        self.FoVRotation = int(parser.get(section, "FoVRotation", fallback=0))
+        self.FoVRotation = float(parser.get(section, "FoVRotation", fallback=0))
 
         section = "tiling"
         self.locCut = float(parser.get(section, "locCut", fallback=99999))
@@ -389,8 +412,8 @@ class ObservationParameters:
         except ValueError:
             self.HRnside = parser.getboolean(section, "hrnside", fallback=None)
         self.mangrove = parser.getboolean(section, "mangrove", fallback=None)
-        self.algorithm = str(parser.get(section, "algorithm", fallback=None))
-        self.strategy = str(parser.get(section, "strategy", fallback=None))
+        self.algorithm = parser.get(section, "algorithm", fallback=None)
+        self.strategy = parser.get(section, "strategy", fallback=None)
         self.doRank = parser.getboolean(section, "doRank", fallback=None)
         self.countPrevious = parser.getboolean(section, "countPrevious", fallback=False)
         self.countSubtractedPointingsOutside = parser.getboolean(

@@ -96,6 +96,18 @@ logger = logging.getLogger(__name__)
 logger.addHandler(logging.StreamHandler())
 logger.setLevel(logging.INFO)
 
+GALAXY_STRATEGIES = ("integrated", "targeted")
+
+
+def _check_strategy(obspar):
+    """The 3D schedulers need to know how galaxies are turned into pointings."""
+    if obspar.strategy not in GALAXY_STRATEGIES:
+        raise ValueError(
+            f"The 3D algorithm needs 'strategy = integrated' or 'strategy = targeted' "
+            f"in the [tiling] section of the configuration of {obspar.obs_name}, "
+            f"got {obspar.strategy!r}."
+        )
+
 
 def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     """
@@ -380,6 +392,7 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
 
     # Main Parameters
     logger.info(f"Obspar:\n{obspar}")
+    _check_strategy(obspar)
 
     # load galaxy catalog from local file
     if not obspar.mangrove:
@@ -1345,6 +1358,8 @@ def PGalinFoV_NObs(
     """
     Compute the optimal observation schedule based on galaxy probability and gravitational wave data for multiple observatories.
     """
+    for obspar in obsparameters:
+        _check_strategy(obspar)
 
     obs_time, SameNight, NewActiveObs, NewActiveObsStart = ObservationStartperObs(
         obsparameters, ObservationTime0
