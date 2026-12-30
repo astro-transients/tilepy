@@ -725,7 +725,7 @@ def distance(entry1, entry2):
 def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
     # Read the data from the pointing file
     file_path = f"{PointingFile}"
-    data = pd.read_csv(file_path, delim_whitespace=True)
+    data = pd.read_csv(file_path, sep=r"\s+")
 
     # Sort by PGW in descending order
     try:
@@ -774,7 +774,7 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
     logger.info(f"Ranked file saved to {output_file}")
 
     # Read pre- and post-optimization data
-    pre_df = pd.read_csv(file_path, delim_whitespace=True)
+    pre_df = pd.read_csv(file_path, sep=r"\s+")
     # For probability coloring (before optimization)
     prob_column = "PGW" if "PGW" in pre_df.columns else "PGal"
     norm_prob = Normalize(
@@ -909,7 +909,7 @@ def read_ranked_pointings(file_path):
 def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
     # Convert to DataFrame for easier handling
     file_path = f"{PointingFile}"
-    data = pd.read_csv(file_path, delim_whitespace=True)
+    data = pd.read_csv(file_path, sep=r"\s+")
     df = pd.DataFrame(data)
 
     # Extract RA and DEC for clustering
