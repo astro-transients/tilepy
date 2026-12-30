@@ -36,12 +36,12 @@ repos:
     rev: v0.17.8
     hooks:
       # try to fix what is possible
-      - id: ruff
+      - id: ruff-check
         args: ["--extend-select", "I", "--fix"]
       # perform formatting updates
       - id: ruff-format
       # validate if all is fine with preview mode
-      - id: ruff
+      - id: ruff-check
 
   # Like "Clear All Output"—keeps output locally but skips committing it to Git.
   # This should be done before running "codespell" to prevent it from catching errors
