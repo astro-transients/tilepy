@@ -536,13 +536,14 @@ def PlotPointings_Pretty(
     radiusMap=None,
     colorspar=None,
 ):
+    # A 2D schedule comes without galaxies (an empty list)
     try:
         ragal = gal["RAJ2000"]
         decgal = gal["DEJ2000"]
         galprob = gal["dp_dV"]
         logger.info("Plotting galaxies")
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"{e}: no galaxies given")
+    except (TypeError, KeyError, IndexError, ValueError):
+        ragal = decgal = galprob = None
     # Read the pointings file
     tpointingFile = PointingsFile1
     try:
@@ -646,28 +647,22 @@ def PlotPointings_Pretty(
 
     ax.imshow_hpx(filename, cmap="cylon", nested=is_nested)
 
-    try:
-        vmin_value = np.min(galprob)
-        vmax_value = np.max(galprob)
-    except Exception:  # noqa: BLE001
-        vmin_value = 0.000001
-        vmax_value = 0.00001
-
-    try:
-        norm = mcolors.Normalize(vmin=vmin_value, vmax=vmax_value)
-        sc_inset = ax_inset.scatter(
-            ragal,
-            decgal,
-            c=galprob,
-            transform=ax_inset.get_transform("icrs"),
-            alpha=0.5,
-            s=0.1,
-            norm=norm,
-        )
-        cbar_inset = plt.colorbar(sc_inset, ax=ax_inset)
-        cbar_inset.set_label("Galaxy probability density")
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"{e}: no galaxies given for plot 2")
+    if galprob is not None and len(galprob) > 0:
+        try:
+            norm = mcolors.Normalize(vmin=np.min(galprob), vmax=np.max(galprob))
+            sc_inset = ax_inset.scatter(
+                ragal,
+                decgal,
+                c=galprob,
+                transform=ax_inset.get_transform("icrs"),
+                alpha=0.5,
+                s=0.1,
+                norm=norm,
+            )
+            cbar_inset = plt.colorbar(sc_inset, ax=ax_inset)
+            cbar_inset.set_label("Galaxy probability density")
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"{e}: the galaxies could not be plotted")
 
     unique_obs_names = np.unique(nametel)
     if colorspar is None:
