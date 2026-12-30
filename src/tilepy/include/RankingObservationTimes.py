@@ -748,12 +748,14 @@ def _total_galaxy_probability(obspar, skymap, cat):
     """
     Sum of the probabilities of all the galaxies of the catalogue.
 
-    This is the normalisation of the galaxy probability in the schedulers.
-    It is computed from the file of the catalogue, as the schedulers do:
-    ``cat`` usually only holds the galaxies above
-    ``obspar.minimumProbCutForCatalogue``. The sum over ``cat`` is used, with
-    a warning, if the file is not available.
+    This is the normalisation of the galaxy probability in the schedulers,
+    which give it in ``cat.meta["sum_dP_dV"]``: ``cat`` usually only holds
+    the galaxies above ``obspar.minimumProbCutForCatalogue``. For a table
+    without it, the sum is computed from the file of the catalogue. The sum
+    over ``cat`` is used, with a warning, if the file is not available.
     """
+    if "sum_dP_dV" in cat.meta:
+        return cat.meta["sum_dP_dV"]
     galFile = Path(f"{obspar.datasetDir}/{obspar.galcatName}")
     if not galFile.is_file():
         logger.warning(

@@ -146,3 +146,37 @@ def test_ranking_without_the_catalogue_file(inputs, schedule, tmp_path, caplog):
         in_fov = coords.separation(centre) <= obspar.FOV * u.deg
         expected = catalogue["dp_dV"][in_fov].sum() / catalogue["dp_dV"].sum()
         assert pgal == pytest.approx(expected, abs=PROB_TOL)
+
+
+def test_schedule_gives_its_normalisation_to_the_ranking(
+    inputs, schedule, tmp_path, caplog
+):
+    catalogue = schedule.skymap.computeGalaxyProbability(
+        LoadGalaxies(str(inputs.galaxies))
+    )
+    assert schedule.galaxies.meta["sum_dP_dV"] == pytest.approx(
+        catalogue["dp_dV"].sum(), rel=1e-12
+    )
+
+    # The file of the catalogue is not read again: it can be missing
+    obspar = copy.copy(schedule.obspar)
+    obspar.galcatName = "missing.h5"
+    with caplog.at_level("WARNING"):
+        ranked = rank(schedule, tmp_path, obspar=obspar)
+
+    assert "missing.h5" not in caplog.text
+    assert_same_probabilities(schedule, ranked)
+
+
+def test_ranking_reads_the_catalogue_without_the_normalisation(schedule, tmp_path):
+    # Galaxies with probabilities from elsewhere than the schedulers
+    galaxies = schedule.galaxies.copy()
+    del galaxies.meta["sum_dP_dV"]
+
+    for name in ("file", "meta"):
+        (tmp_path / name).mkdir()
+    ranked = rank(schedule, tmp_path / "file", galaxies=galaxies)
+    expected = rank(schedule, tmp_path / "meta")
+
+    assert_same_probabilities(schedule, ranked)
+    assert list(ranked["Pgal"]) == list(expected["Pgal"])

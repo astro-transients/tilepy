@@ -433,6 +433,8 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
         tGals0 = MangroveGalaxiesProbabilities(tGals0)
         sum_dP_dV = cat["dp_dV"].sum()
+    # For the ranking, which only gets the galaxies above the cut
+    tGals0.meta["sum_dP_dV"] = float(sum_dP_dV)
     report(
         task_id,
         progress=0.1,
@@ -1423,6 +1425,8 @@ def PGalinFoV_NObs(
         tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
         tGals0 = MangroveGalaxiesProbabilities(tGals0)
         sum_dP_dV = cat["dp_dV"].sum()
+    # For the ranking, which only gets the galaxies above the cut
+    tGals0.meta["sum_dP_dV"] = float(sum_dP_dV)
 
     # Add observed pixels to pixlist
     maxRuns = obspar.maxRuns
