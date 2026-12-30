@@ -955,18 +955,18 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
             nest=skymap.is_nested,
         )
 
-        # Plot each pointing using rank-based color
-        for coord, color, rank in zip(skycoords, rank_colors, ranks):
-            hp.visufunc.projplot(
-                coord.ra.deg,
-                coord.dec.deg,
-                "o",
-                lonlat=True,
-                color=color,
-                markersize=5,
-                markeredgecolor="black",
-                markeredgewidth=0.3,
-            )
+        # Plot each pointing using rank-based color. A single scatter plot:
+        # projplot adds a line and redraws the figure for every call.
+        hp.visufunc.projscatter(
+            skycoords.ra.deg,
+            skycoords.dec.deg,
+            lonlat=True,
+            c=rank_colors,
+            marker="o",
+            s=25,
+            edgecolors="black",
+            linewidths=0.3,
+        )
 
         # Rank colorbar
         sm_rank = ScalarMappable(cmap=cmap_rank, norm=norm_rank)
@@ -1014,17 +1014,16 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
                 nest=skymap.is_nested,
             )
 
-            for coord, color in zip(coords, colors):
-                hp.projplot(
-                    coord.ra.deg,
-                    coord.dec.deg,
-                    lonlat=True,
-                    marker="o",
-                    markersize=5,
-                    color=color,
-                    markeredgecolor="black",
-                    markeredgewidth=0.3,
-                )
+            hp.projscatter(
+                coords.ra.deg,
+                coords.dec.deg,
+                lonlat=True,
+                c=colors,
+                marker="o",
+                s=25,
+                edgecolors="black",
+                linewidths=0.3,
+            )
 
         # Probability colorbar
         sm_prob = ScalarMappable(cmap=cmap_prob, norm=norm_prob)
@@ -1119,29 +1118,17 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
         norm = Normalize(vmin=min(ranks), vmax=max(ranks))
         colors = [cm.autumn(norm(rank)) for rank in ranks]
 
-        # Plot each pointing using rank-based color
-        for coord, color, rank in zip(skycoords, colors, ranks):
-            hp.visufunc.projplot(
-                coord.ra.deg,
-                coord.dec.deg,
-                "o",
-                lonlat=True,
-                color=color,
-                markersize=5,
-                markeredgecolor="black",
-                markeredgewidth=0.3,
-            )
-            # x, y = hp.proj_to_xy(coord.ra.deg, coord.dec.deg, lonlat=True)
-            # plt.text(x, y, str(rank), fontsize=6, ha='center', va='center', color='black')
-            # hp.projtext(
-            #    coord.ra.deg,
-            #    coord.dec.deg,
-            #    str(rank),
-            #    lonlat=True,
-            #    ha='center',
-            #    va='center',
-            #    color='black'
-            # )
+        # Plot each pointing using rank-based color, in a single scatter plot
+        hp.visufunc.projscatter(
+            skycoords.ra.deg,
+            skycoords.dec.deg,
+            lonlat=True,
+            c=colors,
+            marker="o",
+            s=25,
+            edgecolors="black",
+            linewidths=0.3,
+        )
 
         # Add colorbar
         sm = ScalarMappable(cmap=cm.autumn, norm=norm)

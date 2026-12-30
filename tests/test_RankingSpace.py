@@ -5,11 +5,18 @@
 removed, so both failed with a ``TypeError`` on current pandas.
 """
 
+from pathlib import Path
+
+import healpy as hp
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+import synthetic_cases as sc
 from astropy.io import ascii
 from astropy.table import Table
+from matplotlib import cm
+from matplotlib.colors import to_rgba
 
 from tilepy.include.RankingObservationTimes import Ranking_Space, Ranking_Space_AI
 
@@ -17,6 +24,89 @@ from tilepy.include.RankingObservationTimes import Ranking_Space, Ranking_Space_
 class Obspar:
     doPlot = False
     HRnside = 64
+
+
+class PlotObspar(Obspar):
+    doPlot = True
+
+
+class Skymap:
+    """Sky map drawn under the pointings: a region elongated around them."""
+
+    is_nested = True
+
+    def __init__(self):
+        self.prob = sc.elongated_probability(Obspar.HRnside, 12.0, 2.5)
+
+    def getMap(self, name, nside):
+        assert (name, nside) == ("prob", Obspar.HRnside)
+        return self.prob
+
+
+@pytest.fixture
+def saved_figures(monkeypatch):
+    """Figures saved by the ranking, by file name, kept open to inspect them."""
+    figures = {}
+    savefig, close = plt.savefig, plt.close
+
+    def keep(fname, *args, **kwargs):
+        figures[Path(fname).name] = plt.gcf()
+        return savefig(fname, *args, **kwargs)
+
+    monkeypatch.setattr(plt, "savefig", keep)
+    monkeypatch.setattr(plt, "close", lambda *args: None)
+    yield figures
+    close("all")
+
+
+def map_axes(figure):
+    """The axes of the sky map of a figure."""
+    (ax,) = [ax for ax in figure.axes if isinstance(ax, hp.projaxes.SphericalProjAxes)]
+    return ax
+
+
+def drawn_pointings(figure):
+    """
+    Circles drawn on the sky map of a figure, in drawing order.
+
+    Returns their positions in the projection plane and their face colors,
+    for circles drawn as lines with a marker or as a scatter plot.
+    """
+    ax = map_axes(figure)
+    xy, colors = [], []
+    for line in ax.lines:
+        if line.get_marker() == "o":
+            assert line.get_markersize() == 5
+            assert line.get_markeredgewidth() == 0.3
+            assert to_rgba(line.get_markeredgecolor()) == to_rgba("black")
+            xy.extend(line.get_xydata())
+            colors.extend([to_rgba(line.get_markerfacecolor())] * len(line.get_xdata()))
+    for collection in ax.collections:
+        # Same area as a marker of size 5
+        assert list(collection.get_sizes()) == [25]
+        assert list(collection.get_linewidths()) == [0.3]
+        assert [tuple(c) for c in collection.get_edgecolors()] == [to_rgba("black")]
+        xy.extend(collection.get_offsets())
+        colors.extend(collection.get_facecolors())
+    return ax, np.array(xy, dtype=float), np.array(colors, dtype=float)
+
+
+def assert_pointings_drawn(figure, pointings, colors, centre):
+    """
+    The pointings are drawn in this order, at their position, with these
+    colors, on a map centred on the pointing of index ``centre``.
+    """
+    ax, xy, drawn_colors = drawn_pointings(figure)
+    x, y = ax.proj.ang2xy(
+        np.array(pointings["RA[deg]"]), np.array(pointings["DEC[deg]"]), lonlat=True
+    )
+    assert np.allclose(xy, np.column_stack([x, y]), rtol=0, atol=1e-12)
+    assert np.allclose(drawn_colors, colors)
+    assert np.allclose(xy[centre], 0, rtol=0, atol=1e-12)
+    # All the pointings are inside the map
+    (xmin, xmax), (ymin, ymax) = ax.get_xlim(), ax.get_ylim()
+    assert np.all((xy[:, 0] > xmin) & (xy[:, 0] < xmax))
+    assert np.all((xy[:, 1] > ymin) & (xy[:, 1] < ymax))
 
 
 @pytest.fixture
@@ -60,3 +150,72 @@ def test_ranking_space_clustering(tmp_path, pointing_file):
     for _, cluster in ranked.groupby("Cluster"):
         assert np.all(np.diff(cluster["PGW"]) <= 0)
     assert ranked["Cluster"].nunique() == 2
+
+
+def test_ranking_space_plots(tmp_path, pointing_file, saved_figures):
+    path, table = pointing_file
+
+    Ranking_Space(str(tmp_path), str(path), PlotObspar(), 0.9, 0.2, Skymap())
+
+    assert sorted(saved_figures) == [
+        "RankingObservations_Space.png",
+        "Ranking_BeforeOptimization.png",
+    ]
+    for name in saved_figures:
+        assert (tmp_path / "Ranked_grid" / name).stat().st_size > 0
+
+    # Pointings in ranked order, from yellow for the first to red for the last
+    ranked = pd.read_csv(tmp_path / "RankingObservations_Space.txt", sep="\t")
+    assert_pointings_drawn(
+        saved_figures["RankingObservations_Space.png"],
+        ranked,
+        cm.autumn(np.linspace(1, 0, len(ranked))),
+        centre=0,
+    )
+
+    # Pointings in the order of the file, from red for the least probable to
+    # yellow for the most probable
+    pointings = table.to_pandas()
+    pgw = pointings["PGW"]
+    assert_pointings_drawn(
+        saved_figures["Ranking_BeforeOptimization.png"],
+        pointings,
+        cm.autumn((pgw - pgw.min()) / (pgw.max() - pgw.min())),
+        centre=pgw.idxmax(),
+    )
+
+
+def test_ranking_space_clustering_plot(tmp_path, pointing_file, saved_figures):
+    path, _table = pointing_file
+
+    Ranking_Space_AI(str(tmp_path), str(path), PlotObspar(), Skymap())
+
+    assert list(saved_figures) == ["RankingObservations_SpaceClustering.png"]
+    for name in saved_figures:
+        assert (tmp_path / "Ranked_grid" / name).stat().st_size > 0
+
+    # Pointings in ranked order, from red for the first to yellow for the last
+    ranked = pd.read_csv(tmp_path / "RankingObservations_AI_Space.txt", sep="\t")
+    assert_pointings_drawn(
+        saved_figures["RankingObservations_SpaceClustering.png"],
+        ranked,
+        cm.autumn(np.linspace(0, 1, len(ranked))),
+        centre=0,
+    )
+
+
+def test_ranking_plots_draw_the_pointings_at_once(
+    tmp_path, pointing_file, saved_figures
+):
+    path, table = pointing_file
+
+    Ranking_Space(str(tmp_path), str(path), PlotObspar(), 0.9, 0.2, Skymap())
+    Ranking_Space_AI(str(tmp_path), str(path), PlotObspar(), Skymap())
+
+    assert len(saved_figures) == 3
+    for figure in saved_figures.values():
+        ax = map_axes(figure)
+        # A single scatter plot: with a line per pointing, healpy draws the
+        # whole figure again for each pointing
+        assert [len(c.get_offsets()) for c in ax.collections] == [len(table)]
+        assert not [line for line in ax.lines if line.get_marker() == "o"]
