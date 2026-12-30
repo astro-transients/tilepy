@@ -134,7 +134,7 @@ Package including functions to perform GW follow-up scheduling and simulations i
           - countSubtractedPointingsOutside: False if you do not want to take into account pointings outside of the current percentageMOC area when subtracting pointings, True if you want to subtract them anyway
           - locCut: maximal area in deg² of the percentageMOC region; no schedule is computed for larger regions (default 99999)
           - algorithm: `2D` to always use the 2D strategy, `3D` to use the galaxy catalogue when possible (distance information in the map, event closer than distCut, not close to the Galactic plane)
-          - strategy: (3D) `integrated` to use the probability of all the galaxies in the FoV, `targeted` to use the probability of each galaxy
+          - strategy: (3D) `integrated` to use the probability of all the galaxies in the FoV, `targeted` to use the probability of each galaxy. Required by the 3D scheduling of ground observatories, which stops with an error without it
           - doRank: rank the pointings and produce the ranking files and the altitude vs time plot
           - alphaR, betaR: (space) weights used to order the pointings: the next one minimizes alphaR × distance − betaR × probability (both normalized)
 

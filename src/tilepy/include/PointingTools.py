@@ -477,49 +477,6 @@ class Tools:
         return B_total < threshold_nT
 
     @classmethod
-    def query_square(nside, center, side_length_rad):
-        """
-        Return HEALPix pixel indices for a square region centered at the given point.
-        """
-        # Convert side length to radians
-
-        # Calculate corner offsets from the center point (assuming a small angle approximation)
-        dx = side_length_rad / np.sqrt(2)
-
-        # Get four corners in the form of xyz offsets
-        corners = [
-            center + np.array([dx, dx, 0]),
-            center + np.array([-dx, dx, 0]),
-            center + np.array([dx, -dx, 0]),
-            center + np.array([-dx, -dx, 0]),
-        ]
-
-        # Query discs at each corner point
-        pixels = set()
-        for corner in corners:
-            pix_ids = hp.query_disc(nside, corner, side_length_rad, inclusive=True)
-            pixels.update(pix_ids)
-
-        return list(pixels)
-
-    @classmethod
-    def hexagon_vertices(center, radius):
-        """Calculate hexagon vertices around a center point on the sphere."""
-        theta_c, phi_c = center
-        vertices = []
-
-        # Angle step for each vertex (60 degrees apart)
-        angle_step = 2 * np.pi / 6
-
-        for i in range(6):
-            angle = i * angle_step
-            theta_v = theta_c + radius * np.cos(angle)
-            phi_v = phi_c + radius * np.sin(angle)
-            vertices.append((theta_v, phi_v))
-
-        return vertices
-
-    @classmethod
     def get_regular_polygon_vertices(
         cls, ra_center, dec_center, radius_deg, n_sides, rotation_deg
     ):
@@ -602,12 +559,6 @@ class Tools:
         # circle, positive on the inner side. The tolerance keeps points that
         # lie on an edge (to rounding) inside, like the <= of the circle test.
         return np.all(points @ normals.T >= -1e-12, axis=1)
-
-
-def decimal_year(dt):
-    start = datetime.datetime(dt.year, 1, 1, tzinfo=timezone.utc)
-    end = datetime.datetime(dt.year + 1, 1, 1, tzinfo=timezone.utc)
-    return dt.year + (dt - start).total_seconds() / (end - start).total_seconds()
 
 
 def load_igrf_coeffs(filename="igrf13coeffs.txt", year=None):
