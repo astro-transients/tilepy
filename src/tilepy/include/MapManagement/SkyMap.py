@@ -67,6 +67,12 @@ class SkyMap:
             self.raw_map_dist_sigma = mapReader.getMap("distSigma")
             self.raw_map_dist_norm = mapReader.getMap("distNorm")
 
+        # The maps are held here from now on: the reader does not have to
+        # keep the table it read them from
+        clear_cache = getattr(mapReader, "clearCache", None)
+        if clear_cache is not None:
+            clear_cache()
+
         self.minimumProbCutForGalaxyCatalog = obspar.minimumProbCutForCatalogue
         self.rasterized_map_cache = {}
         self.pix_id_area_cache = {}

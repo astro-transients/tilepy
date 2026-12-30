@@ -161,6 +161,14 @@ class MapReader(ABC):
     def getDistance(self):
         raise NotImplementedError("This reader does not support 3D distance.")
 
+    def clearCache(self):
+        """
+        Release what the reader keeps in memory to serve `getMap`, if anything.
+
+        The maps already given are not affected and the reader can still be
+        used: it reads its file again when needed.
+        """
+
     def downloadMap(self, download_max_nb_try=1, time_wait_retry=60):
         """
         Download the map from a url
@@ -424,8 +432,13 @@ class HealpixMapReader(MapReader):
         if not os.path.isfile(self.skymap_filename):
             raise FileNotFoundError("Map file not found: " + self.skymap_filename)
 
-        self.fits_map = fits.open(self.skymap_filename)
-        self.id_hdu_map = self.getMapHDUId()
+        # Only the headers are read here: the table of the maps is read when
+        # the first map is requested. The file is not kept open.
+        with fits.open(self.skymap_filename) as fits_map:
+            self.id_hdu_map = self.getMapHDUId(fits_map)
+            self.header = fits_map[self.id_hdu_map].header.copy()
+            self.primary_header = fits_map[0].header.copy()
+        self._columns = None
         self.identifyColumns()
 
         if obspar.event_name is None:
@@ -454,8 +467,8 @@ class HealpixMapReader(MapReader):
 
         """
 
-        header = self.fits_map[self.id_hdu_map].header
-        primary_header = self.fits_map[0].header
+        header = self.header
+        primary_header = self.primary_header
 
         name = str(header.get("OBJECT", "")).strip() or "undefined"
 
@@ -486,7 +499,7 @@ class HealpixMapReader(MapReader):
         return name
 
     def identifyColumns(self):
-        header = self.fits_map[self.id_hdu_map].header
+        header = self.header
         nb_column = header["TFIELDS"]
         self.offset_column = 1 if "TTYPE0" not in header else 0
 
@@ -548,11 +561,17 @@ class HealpixMapReader(MapReader):
         if field_id is None:
             raise ValueError(f"Map type '{mapType}' not available in this FITS file")
 
-        raw_map = mh.HealpixMap.read_map(
-            self.skymap_filename,
-            field=field_id - self.offset_column,
-            hdu=self.id_hdu_map,
+        if self._columns is None:
+            self._columns = self._readColumns()
+
+        # Same map as mhealpy.HealpixMap.read_map gives for this column
+        is_moc = self.header["ORDERING"] == "NUNIQ"
+        raw_map = mh.HealpixMap(
+            data=self._columns[field_id - self.offset_column].ravel(),
+            uniq=self._columns[0].ravel() if is_moc else None,
             density=is_density,
+            scheme=self.header["ORDERING"],
+            coordsys=self.header.get("COORDSYS"),
         )
 
         quantity = raw_map.data * unit
@@ -574,14 +593,54 @@ class HealpixMapReader(MapReader):
         if not self.has3D:
             raise ValueError("No distance information available")
 
-        header = self.fits_map[self.id_hdu_map].header
-        return header["DISTMEAN"], header["DISTSTD"]
+        return self.header["DISTMEAN"], self.header["DISTSTD"]
 
-    def getMapHDUId(self):
-        for i, hdu in enumerate(self.fits_map):
+    def getMapHDUId(self, fits_map):
+        for i, hdu in enumerate(fits_map):
             if hdu.header.get("XTENSION") == "BINTABLE":
                 return i
         raise ValueError("No valid BINTABLE HDU found for HEALPix map")
+
+    def _readColumns(self):
+        """
+        Read from the file the columns of the table that hold a map.
+
+        All the maps of an event are the columns of one table. It is read in
+        one pass and kept, instead of once per map: a 3D map has four of them
+        and a gzipped file is decompressed entirely each time it is read. The
+        table is loaded in memory, not memory-mapped, so that nothing depends
+        on the file once it is closed.
+
+        Returns
+        -------
+        columns : dict
+            The columns as they are stored in the file, by index in the table.
+
+        """
+
+        fields = [
+            self.id_prob,
+            self.id_dist_mean,
+            self.id_dist_sigma,
+            self.id_dist_norm,
+        ]
+        indices = {field - self.offset_column for field in fields if field is not None}
+        if self.header["ORDERING"] == "NUNIQ":
+            # Pixel numbers of a multi-order map
+            indices.add(0)
+
+        with fits.open(self.skymap_filename, memmap=False) as fits_map:
+            table = fits_map[self.id_hdu_map].data
+            return {index: table.field(index) for index in indices}
+
+    def clearCache(self):
+        """
+        Release the table kept in memory by `getMap`.
+
+        The maps already given are not affected. The file is read again if a
+        map is requested afterwards.
+        """
+        self._columns = None
 
 
 class MapReaderLegacy:
