@@ -1932,7 +1932,21 @@ def PointingOverlapsRegion(coord, regionPix, nside, FOV, is_nested):
 
 
 def previous_fields(filename, obspar, region, nside, is_nested, counts=None):
-    """Read accepted fields once, retaining the site and FoV of each exposure."""
+    """
+    Read accepted fields once, retaining the site and FoV of each exposure.
+
+    The file is a schedule as tilepy writes it: columns separated by spaces,
+    one header line. The coordinates are taken from the columns ``RA[deg]``
+    and ``DEC[deg]`` or, without them, from the two columns that follow the
+    time. The radius of a field is its ``FoV`` column, and the FoV of
+    ``obspar`` if the file has none or the value is not a positive number.
+
+    Raises
+    ------
+    ValueError
+        If the coordinates of a line cannot be read; the message gives the
+        file and the line.
+    """
     seen = set()
     with open(filename, encoding="utf-8") as stream:
         rows = csv.reader(stream, delimiter=" ", skipinitialspace=True)
@@ -1944,16 +1958,29 @@ def previous_fields(filename, obspar, region, nside, is_nested, counts=None):
             if len(row) > 1 and ":" in row[1] and ":" not in row[0]:
                 row = [row[0] + " " + row[1], *row[2:]]
             fields = dict(zip(header, row))
-            if "RA[deg]" in fields and "DEC[deg]" in fields:
-                ra, dec = fields["RA[deg]"], fields["DEC[deg]"]
-            else:
-                ra, dec = row[1:3] if ":" in row[0] else row[2:4]
-            if "h" in ra:
-                coord = co.SkyCoord(ra if " " in ra else ra + " " + dec, frame="icrs")
-            else:
-                coord = co.SkyCoord(float(ra), float(dec), unit="deg")
+            try:
+                if "RA[deg]" in fields and "DEC[deg]" in fields:
+                    ra, dec = fields["RA[deg]"], fields["DEC[deg]"]
+                else:
+                    ra, dec = row[1:3] if ":" in row[0] else row[2:4]
+                if "h" in ra:
+                    coord = co.SkyCoord(
+                        ra if " " in ra else ra + " " + dec, frame="icrs"
+                    )
+                else:
+                    coord = co.SkyCoord(float(ra), float(dec), unit="deg")
+            except ValueError as error:
+                raise ValueError(
+                    f"Cannot read the coordinates of line {rows.line_num} of "
+                    f"{filename} (columns must be separated by spaces): {error}"
+                ) from error
             site = fields.get("ObsName")
-            radius = float(fields.get("FoV", obspar.FOV))
+            try:
+                radius = float(fields.get("FoV", obspar.FOV))
+            except ValueError:
+                radius = float("nan")
+            if not radius > 0:
+                radius = obspar.FOV
             key = (site, coord.ra.deg, coord.dec.deg, radius)
             if key in seen:
                 continue

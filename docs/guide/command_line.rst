@@ -41,8 +41,9 @@ configuration file per observatory:
        -o ./output
 
 The files can also be given by repeating the option
-(``-cfg LST.ini -cfg MAGIC.ini``). With more than one configuration file, the
-schedule is computed with
+(``-cfg LST.ini -cfg MAGIC.ini``). With more than one configuration file, or
+with a single one whose ``base`` is ``space`` or ``grid``, the schedule is
+computed with
 :func:`~tilepy.include.ObservationScheduler.GetUniversalSchedule`. The other
 command line options (sky map, time, input and output paths, already observed
 tiles, ...) are shared by all observatories.
