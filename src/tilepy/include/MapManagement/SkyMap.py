@@ -260,6 +260,15 @@ class SkyMap:
         Adds a column `dp_dV` to the input table with the probability
         density at each galaxy's position (and distance if in 3D).
 
+        The density per steradian is multiplied by a solid angle that is the
+        same for all galaxies, the area of the smallest pixel of the map. For
+        a fixed-resolution map this is the probability of the pixel of the
+        galaxy. For a multi-order map it is not: the area of the pixel of
+        each galaxy must not be used there, because it grows by factors of 4
+        where the map is coarse, i.e. where the density is low, and would
+        give the galaxies far from the maximum weights that are much too
+        large.
+
         Parameters
         ----------
         galaxyCatalog : astropy.table.Table or pandas.DataFrame
@@ -283,6 +292,7 @@ class SkyMap:
         pix_id = self.raw_map_prob_density.ang2pix(theta, phi)
 
         # Compute the probability associated to each galaxy
+        reference_area = self._smallestPixelArea()
         if self.is3D:
             galaxyCatalog["dp_dV"] = (
                 self.raw_map_prob_density[pix_id]
@@ -290,11 +300,20 @@ class SkyMap:
                 * norm(
                     self.raw_map_dist_mean[pix_id], self.raw_map_dist_sigma[pix_id]
                 ).pdf(dist)
-                * self.raw_map_prob_density.pixarea(pix_id)
+                * reference_area
             )
         else:
-            galaxyCatalog["dp_dV"] = self.raw_map_prob_density[
-                pix_id
-            ] * self.raw_map_prob_density.pixarea(pix_id)
+            galaxyCatalog["dp_dV"] = self.raw_map_prob_density[pix_id] * reference_area
 
         return galaxyCatalog
+
+    def _smallestPixelArea(self):
+        """
+        Area of the smallest pixel of the raw map, as given by the map (a
+        solid angle in steradian).
+        """
+        raw_map = self.raw_map_prob_density
+        if getattr(raw_map, "is_moc", False):
+            return raw_map.pixarea().min()
+        # All the pixels of a fixed-resolution map have the same area
+        return raw_map.pixarea(np.array([0]))[0]
