@@ -509,9 +509,10 @@ def GetBestGridPos2D(
         m_ipix_discfull = uncovered(ipixlistHR, ipix_discfull)
         HRprob = highres[m_ipix_discfull].sum()
         HRprobf = highres[ipix_discfull].sum()
-        mark_covered(ipixlistHR, m_ipix_discfull)
 
         if HRprob > minProbcut:
+            # Only a position that is kept covers its pixels
+            mark_covered(ipixlistHR, m_ipix_discfull)
             sum_PGW.append(HRprob)
             dp_dV_FOV.append(HRprobf)
             newpixfinal.append(newpix[i])
