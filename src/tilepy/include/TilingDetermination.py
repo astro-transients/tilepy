@@ -365,6 +365,182 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     return (SuggestedPointings, ObservationTime0)
 
 
+def _to_the_second(time):
+    """``time`` without timezone and fraction of a second, as a datetime (times are UTC)."""
+    return datetime.datetime.strptime(
+        str(time).split(".")[0].split("+")[0], "%Y-%m-%d %H:%M:%S"
+    )
+
+
+class _GalaxySchedule:
+    """
+    A 3D schedule in the making: the pointings chosen so far and, for each of
+    the two rounds, the galaxies left to observe and the pixels covered.
+
+    ``observe`` chooses the pointing of one observatory at one time. It is what
+    PGalinFoV and PGalinFoV_NObs do at each time step, for both strategies.
+    """
+
+    COLUMNS = (
+        "Time[UTC]",
+        "RA[deg]",
+        "DEC[deg]",
+        "PGW",
+        "Pgal",
+        "Round",
+        "ObsName",
+        "Duration",
+        "FoV",
+    )
+
+    def __init__(
+        self, skymap, prob, nside, galaxies, sum_dP_dV, covered, nameEvent, dirName
+    ):
+        self.is_nested = skymap.is_nested
+        self.prob = prob
+        self.nside = nside
+        self.sum_dP_dV = sum_dP_dV
+        self.nameEvent = nameEvent
+        self.dirName = dirName
+        # The galaxies that can be scheduled, the most probable one first
+        self.catalogue = galaxies
+        # Per round: the galaxies left and the pixels covered
+        self.galaxies = {1: galaxies, 2: galaxies}
+        self.covered = {1: covered[0], 2: covered[1]}
+        self.rows = []
+
+    def __len__(self):
+        return len(self.rows)
+
+    def table(self):
+        """The pointings chosen so far, one row each."""
+        columns = [list(column) for column in zip(*self.rows)]
+        return Table(columns or [[] for _ in self.COLUMNS], names=self.COLUMNS)
+
+    def _select(self, observing_round, time, obspar):
+        """
+        The galaxies of a round that ``obspar`` can observe at ``time``.
+
+        Returns the galaxies in the slightly enlarged visibility window, those
+        of them that fulfil all the requirements and the minimum zenith angle,
+        or None if no galaxy of the round is visible.
+        """
+        visible, altaz, galaxies = VisibleAtTime(
+            time, self.galaxies[observing_round], obspar
+        )
+        self.galaxies[observing_round] = galaxies
+        if not visible:
+            return None
+        visiMask = altaz.alt.value > 90.0 - (obspar.maxZenith + obspar.FOV)
+        visiGals = galaxies[visiMask]
+        if obspar.strategy == "integrated":
+            visiGals = ModifyCatalogue(self.prob, visiGals, obspar.FOV, self.sum_dP_dV)
+        mask, minz = FulfillsRequirement(visiGals, obspar, UsePix=False, time=time)
+        if obspar.useGreytime:
+            mask = mask & FulfillsRequirementGreyObservations(time, visiGals, obspar)
+        return visiGals, visiGals[mask], minz
+
+    def observe(self, time, obspar, time_label):
+        """
+        Choose the pointing of ``obspar`` at ``time`` and add it to the schedule.
+
+        ``time_label`` is the time as it is written in the schedule. Returns
+        True if a pointing was added, False if no galaxy is worth observing.
+        """
+        selection = self._select(1, time, obspar)
+        if selection is None:
+            return False
+        visiGals, finalGals, minz = selection
+        if not len(finalGals):
+            logger.info(f"Condition not met at {time}: no surviving galaxies.")
+            return False
+
+        integrated = obspar.strategy == "integrated"
+        if integrated:
+            # Probability of the galaxies in the FoV around the best galaxy
+            name, best = "dp/dV_FOV", finalGals["dp_dV_FOV"][0]
+            threshold = obspar.minProbcut
+        else:
+            # Probability of the best galaxy, relative to the best one of all
+            name, best = "dp/dV", finalGals["dp_dV"][0]
+            threshold = self.catalogue["dp_dV"][0] * obspar.minProbcut
+        if not best > threshold:
+            logger.info(
+                f"Condition not met at {time}: {name} = {best} "
+                f"must be greater than {threshold}"
+            )
+            return False
+
+        observing_round = 1
+        if (
+            (best < (2 * obspar.minProbcut))
+            and (sum(row[3] for row in self.rows) > 0.40)
+            and obspar.secondRound
+        ):
+            second = self._select(2, time, obspar)
+            # No round-2 candidate left: fall back to round 1
+            if second is not None and len(second[1]) > 0:
+                observing_round = 2
+                visiGals, finalGals, minz = second
+
+        galaxies = self.galaxies[observing_round]
+        covered = self.covered[observing_round]
+        counter = len(self.rows)
+        if integrated:
+            p_gal, p_gw, galaxies, covered = ComputeProbPGALIntegrateFoV(
+                self.prob,
+                self.is_nested,
+                time,
+                obspar.location,
+                finalGals,
+                False,
+                visiGals,
+                galaxies,
+                self.sum_dP_dV,
+                covered,
+                self.nside,
+                minz,
+                obspar,
+                counter,
+                self.nameEvent,
+                self.dirName,
+                obspar.doPlot,
+            )
+        else:
+            p_gal, p_gw, galaxies, covered = ComputeProbGalTargeted(
+                self.prob,
+                self.is_nested,
+                time,
+                finalGals,
+                visiGals,
+                galaxies,
+                self.sum_dP_dV,
+                covered,
+                self.nside,
+                minz,
+                obspar,
+                counter,
+                self.dirName,
+            )
+        self.galaxies[observing_round] = galaxies
+        self.covered[observing_round] = covered
+
+        self.rows.append(
+            (
+                time_label,
+                float("{:3.4f}".format(float(finalGals["RAJ2000"][0]))),
+                float("{:3.4f}".format(float(finalGals["DEJ2000"][0]))),
+                float(f"{p_gw:1.4f}"),
+                float(f"{p_gal:1.4f}"),
+                observing_round,
+                obspar.obs_name,
+                obspar.duration,
+                obspar.FOV,
+            )
+        )
+        return True
+
+
 def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
     """
     Compute an observation schedule based on a 3D (galaxy-weighted) method.
@@ -493,19 +669,16 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         )
     ##########################
 
-    tGals_aux = tGals
-    tGals_aux2 = tGals
-
-    P_GALarray = []
-    P_GWarray = []
-    ObservationTimearray = []
-    RAarray = []
-    DECarray = []
-    ObsName = []
-    Duration = []
-    Fov_obs = []
-
-    Round = []
+    schedule = _GalaxySchedule(
+        skymap,
+        prob,
+        nside,
+        tGals,
+        sum_dP_dV,
+        (alreadysumipixarray1, alreadysumipixarray2),
+        nameEvent,
+        dirName,
+    )
     logger.info("----------   NEW FOLLOW-UP ATTEMPT   ----------")
     logger.info(
         f"maxRuns: {maxRuns}, MinimumProbCutForCatalogue: {obspar.minimumProbCutForCatalogue}"
@@ -523,433 +696,21 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         status="in_progress",
     )
 
-    counter = 0
-    if obspar.strategy == "integrated":
-        for j, NightDarkRun in enumerate(NightDarkRuns):
-            if len(ObservationTimearray) < maxRuns:
-                ObservationTime = NightDarkRun
-                visible, altaz, tGals_aux = VisibleAtTime(
-                    ObservationTime, tGals_aux, obspar
-                )
-                if visible:
-                    # select galaxies within the slightly enlarged visibility window
-                    visiMask = altaz.alt.value > 90.0 - (obspar.maxZenith + obspar.FOV)
-                    visiGals = tGals_aux[visiMask]
-                    visiGals = ModifyCatalogue(prob, visiGals, obspar.FOV, sum_dP_dV)
-                    mask, minz = FulfillsRequirement(
-                        visiGals, obspar, UsePix=False, time=ObservationTime
-                    )
-                    if obspar.useGreytime:
-                        maskgrey = FulfillsRequirementGreyObservations(
-                            ObservationTime, visiGals, obspar
-                        )
-                        finalGals = visiGals[mask & maskgrey]
-                    if not obspar.useGreytime:
-                        finalGals = visiGals[mask]
-                    if not len(finalGals["dp_dV_FOV"]):
-                        logger.info(
-                            f"Condition not met at {ObservationTime}: no surviving galaxies."
-                        )
-                        continue
-                    if finalGals["dp_dV_FOV"][0] > obspar.minProbcut:
-                        # final galaxies within the FoV
-                        # print(f"Condition met at {ObservationTime}: dp/dV_FOV = {finalGals['dp_dV_FOV'][0]} is greater than {obspar.minProbcut}")
-                        if (
-                            (finalGals["dp_dV_FOV"][0] < (2 * obspar.minProbcut))
-                            and (sum(P_GWarray) > 0.40)
-                            and obspar.secondRound
-                        ):
-                            visible, altaz, tGals_aux2 = VisibleAtTime(
-                                ObservationTime, tGals_aux2, obspar
-                            )
-                            if visible:
-                                visiMask = altaz.alt.value > 90.0 - (
-                                    obspar.maxZenith + obspar.FOV
-                                )
-                                visiGals2 = tGals_aux2[visiMask]
-                                visiGals2 = ModifyCatalogue(
-                                    prob, visiGals2, obspar.FOV, sum_dP_dV
-                                )
-
-                                mask, minz = FulfillsRequirement(
-                                    visiGals2,
-                                    obspar,
-                                    UsePix=False,
-                                    time=ObservationTime,
-                                )
-
-                                if obspar.useGreytime:
-                                    maskgrey = FulfillsRequirementGreyObservations(
-                                        ObservationTime, visiGals2, obspar
-                                    )
-                                    finalGals2 = visiGals2[mask & maskgrey]
-                                if not obspar.useGreytime:
-                                    finalGals2 = visiGals2[mask]
-                                # No round-2 candidate left: fall back to round 1
-                                visible = len(finalGals2) > 0
-                            if visible:
-                                p_gal, p_gw, tGals_aux2, alreadysumipixarray2 = (
-                                    ComputeProbPGALIntegrateFoV(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        obspar.location,
-                                        finalGals2,
-                                        False,
-                                        visiGals2,
-                                        tGals_aux2,
-                                        sum_dP_dV,
-                                        alreadysumipixarray2,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        nameEvent,
-                                        dirName,
-                                        obspar.doPlot,
-                                    )
-                                )
-
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(
-                                            float(finalGals2["RAJ2000"][0])
-                                        )
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(
-                                            float(finalGals2["DEJ2000"][0])
-                                        )
-                                    )
-                                )
-                                Round.append(2)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTimearray.append(
-                                    ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                )
-                                ObsName.append(obspar.obs_name)
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-                                counter = counter + 1
-
-                            else:
-                                p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                    ComputeProbPGALIntegrateFoV(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        obspar.location,
-                                        finalGals,
-                                        False,
-                                        visiGals,
-                                        tGals_aux,
-                                        sum_dP_dV,
-                                        alreadysumipixarray1,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        nameEvent,
-                                        dirName,
-                                        obspar.doPlot,
-                                    )
-                                )
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["RAJ2000"][0]))
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["DEJ2000"][0]))
-                                    )
-                                )
-                                Round.append(1)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTimearray.append(
-                                    ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                )
-                                ObsName.append(obspar.obs_name)
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-                                counter = counter + 1
-                        else:
-                            # print("We are in round 1")
-                            # print("\n=================================")
-                            # print("TARGET COORDINATES AND DETAILS...")
-                            # print("=================================")
-                            p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                ComputeProbPGALIntegrateFoV(
-                                    prob,
-                                    skymap.is_nested,
-                                    ObservationTime,
-                                    obspar.location,
-                                    finalGals,
-                                    False,
-                                    visiGals,
-                                    tGals_aux,
-                                    sum_dP_dV,
-                                    alreadysumipixarray1,
-                                    nside,
-                                    minz,
-                                    obspar,
-                                    counter,
-                                    nameEvent,
-                                    dirName,
-                                    obspar.doPlot,
-                                )
-                            )
-
-                            RAarray.append(
-                                float("{:3.4f}".format(float(finalGals["RAJ2000"][0])))
-                            )
-                            DECarray.append(
-                                float("{:3.4f}".format(float(finalGals["DEJ2000"][0])))
-                            )
-                            Round.append(1)
-                            P_GALarray.append(float(f"{p_gal:1.4f}"))
-                            P_GWarray.append(float(f"{p_gw:1.4f}"))
-                            ObservationTimearray.append(
-                                ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                            )
-                            ObsName.append(obspar.obs_name)
-                            Duration.append(obspar.duration)
-                            Fov_obs.append(obspar.FOV)
-                            counter = counter + 1
-
-                    else:
-                        logger.info(
-                            f"Condition not met at {ObservationTime}: dp/dV_FOV = {finalGals['dp_dV_FOV'][0]} must be greater than {obspar.minProbcut}"
-                        )
-                report(
-                    task_id,
-                    progress=0.2 + 0.72 * (j / len(NightDarkRuns)),
-                    message=f"Processing night/dark time window {j + 1} of {len(NightDarkRuns)}",
-                    status="in_progress",
-                )
-
-            else:
-                break
-    if obspar.strategy == "targeted":
-        for j, NightDarkRun in enumerate(NightDarkRuns):
-            if len(ObservationTimearray) < maxRuns:
-                ObservationTime = NightDarkRun
-                visible, altaz, tGals_aux = VisibleAtTime(
-                    ObservationTime, tGals_aux, obspar
-                )
-                if visible:
-                    # select galaxies within the slightly enlarged visibility window
-                    visiMask = altaz.alt.value > 90.0 - (obspar.maxZenith + obspar.FOV)
-                    visiGals = tGals_aux[visiMask]
-                    mask, minz = FulfillsRequirement(
-                        visiGals, obspar, UsePix=False, time=ObservationTime
-                    )
-                    if obspar.useGreytime:
-                        maskgrey = FulfillsRequirementGreyObservations(
-                            ObservationTime, visiGals, obspar
-                        )
-                        finalGals = visiGals[mask & maskgrey]
-                    if not obspar.useGreytime:
-                        finalGals = visiGals[mask]
-                    if not len(finalGals["dp_dV"]):
-                        logger.info(
-                            f"Condition not met at {ObservationTime}: no surviving galaxies."
-                        )
-                        continue
-                    # print('finalGals', finalGals,tGals['dp_dV'][:1]*obspar.minProbcut)
-                    if finalGals["dp_dV"][0] > tGals["dp_dV"][0] * obspar.minProbcut:
-                        # print(f"Condition met at {ObservationTime}: dp/dV_FOV = {finalGals['dp_dV'][0]} is greater than {obspar.minProbcut}")
-                        if (
-                            (finalGals["dp_dV"][0] < (2 * obspar.minProbcut))
-                            and (sum(P_GWarray) > 0.40)
-                            and obspar.secondRound
-                        ):
-                            visible, altaz, tGals_aux2 = VisibleAtTime(
-                                ObservationTime, tGals_aux2, obspar
-                            )
-                            if visible:
-                                visiMask = altaz.alt.value > 90.0 - (
-                                    obspar.maxZenith + obspar.FOV
-                                )
-                                visiGals2 = tGals_aux2[visiMask]
-                                mask, minz = FulfillsRequirement(
-                                    visiGals2,
-                                    obspar,
-                                    UsePix=False,
-                                    time=ObservationTime,
-                                )
-
-                                if obspar.useGreytime:
-                                    maskgrey = FulfillsRequirementGreyObservations(
-                                        ObservationTime, visiGals2, obspar
-                                    )
-                                    finalGals2 = visiGals2[mask & maskgrey]
-                                if not obspar.useGreytime:
-                                    finalGals2 = visiGals2[mask]
-                                # No round-2 candidate left: fall back to round 1
-                                visible = len(finalGals2) > 0
-                            if visible:
-                                p_gal, p_gw, tGals_aux2, alreadysumipixarray2 = (
-                                    ComputeProbGalTargeted(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        finalGals2,
-                                        visiGals2,
-                                        tGals_aux2,
-                                        sum_dP_dV,
-                                        alreadysumipixarray2,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        dirName,
-                                    )
-                                )
-
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(
-                                            float(finalGals2["RAJ2000"][0])
-                                        )
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(
-                                            float(finalGals2["DEJ2000"][0])
-                                        )
-                                    )
-                                )
-                                Round.append(2)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTimearray.append(
-                                    ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                )
-                                ObsName.append(obspar.obs_name)
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-                                counter = counter + 1
-
-                            else:
-                                p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                    ComputeProbGalTargeted(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        finalGals,
-                                        visiGals,
-                                        tGals_aux,
-                                        sum_dP_dV,
-                                        alreadysumipixarray1,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        dirName,
-                                    )
-                                )
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["RAJ2000"][0]))
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["DEJ2000"][0]))
-                                    )
-                                )
-                                Round.append(1)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTimearray.append(
-                                    ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                )
-                                ObsName.append(obspar.obs_name)
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-                                counter = counter + 1
-                        else:
-                            # print("We are in round 1")
-                            p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                ComputeProbGalTargeted(
-                                    prob,
-                                    skymap.is_nested,
-                                    ObservationTime,
-                                    finalGals,
-                                    visiGals,
-                                    tGals_aux,
-                                    sum_dP_dV,
-                                    alreadysumipixarray1,
-                                    nside,
-                                    minz,
-                                    obspar,
-                                    counter,
-                                    dirName,
-                                )
-                            )
-                            RAarray.append(
-                                float("{:3.4f}".format(float(finalGals["RAJ2000"][0])))
-                            )
-                            DECarray.append(
-                                float("{:3.4f}".format(float(finalGals["DEJ2000"][0])))
-                            )
-                            Round.append(1)
-                            P_GALarray.append(float(f"{p_gal:1.4f}"))
-                            P_GWarray.append(float(f"{p_gw:1.4f}"))
-                            ObservationTimearray.append(
-                                ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                            )
-                            ObsName.append(obspar.obs_name)
-                            Duration.append(obspar.duration)
-                            Fov_obs.append(obspar.FOV)
-                            counter = counter + 1
-
-                    else:
-                        logger.info(
-                            f"Condition not met at {ObservationTime}: dp/dV = {finalGals['dp_dV'][0]} must be greater than {obspar.minProbcut}"
-                        )
-
-                report(
-                    task_id,
-                    progress=0.2 + 0.72 * (j / len(NightDarkRuns)),
-                    message=f"Processing night/dark time window {j + 1} of {len(NightDarkRuns)}",
-                    status="in_progress",
-                )
-
-            else:
-                break
+    for j, ObservationTime in enumerate(NightDarkRuns):
+        if len(schedule) >= maxRuns:
+            break
+        schedule.observe(
+            ObservationTime, obspar, ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
+        )
+        report(
+            task_id,
+            progress=0.2 + 0.72 * (j / len(NightDarkRuns)),
+            message=f"Processing night/dark time window {j + 1} of {len(NightDarkRuns)}",
+            status="in_progress",
+        )
 
     # List of suggested pointings
-    SuggestedPointings = Table(
-        [
-            ObservationTimearray,
-            RAarray,
-            DECarray,
-            P_GWarray,
-            P_GALarray,
-            Round,
-            ObsName,
-            Duration,
-            Fov_obs,
-        ],
-        names=[
-            "Time[UTC]",
-            "RA[deg]",
-            "DEC[deg]",
-            "PGW",
-            "Pgal",
-            "Round",
-            "ObsName",
-            "Duration",
-            "FoV",
-        ],
-    )
+    SuggestedPointings = schedule.table()
     if len(SuggestedPointings) != 0:
         logger.info(
             "\n================================= Tiling found ============================================="
@@ -965,8 +726,12 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         logger.info(
             "============================================================================================\n"
         )
-        logger.info(f"The total probability PGal: {np.sum(P_GALarray):.4f}")
-        logger.info(f"The total probability PGW: {np.sum(P_GWarray):.4f}")
+        logger.info(
+            f"The total probability PGal: {np.sum(SuggestedPointings['Pgal']):.4f}"
+        )
+        logger.info(
+            f"The total probability PGW: {np.sum(SuggestedPointings['PGW']):.4f}"
+        )
     else:
         logger.info(
             "\n================================= No tiling found ============================================="
@@ -1362,18 +1127,9 @@ def PGalinFoV_NObs(
     )
     # START
     #################################################################################################################################################
-    P_GALarray = []
-    P_GWarray = []
-    ObservationTimearray = []
-    RAarray = []
-    DECarray = []
     # Pixels covered by the pointings of the two rounds
     alreadysumipixarray1 = CoveredPixels.for_nside(obsparameters[0].HRnside)
     alreadysumipixarray2 = CoveredPixels.for_nside(obsparameters[0].HRnside)
-    Round = []
-    ObsName = []
-    Duration = []
-    Fov_obs = []
     #################################################################################################################################################
     obspar = obsparameters[0]
 
@@ -1448,8 +1204,16 @@ def PGalinFoV_NObs(
             "==========================================================================================="
         )
 
-    tGals_aux = tGals
-    tGals_aux2 = tGals
+    schedule = _GalaxySchedule(
+        skymap,
+        prob,
+        nside,
+        tGals,
+        sum_dP_dV,
+        (alreadysumipixarray1, alreadysumipixarray2),
+        nameEvent,
+        dirName,
+    )
     #################################################################################################################################################
     ITERATION_OBS = 0
     TIME_MIN_ALL = []
@@ -1460,7 +1224,6 @@ def PGalinFoV_NObs(
     NUMBER_OBS = np.zeros(len(NewActiveObs))
     #################################################################################################################################################
 
-    counter = 0
     i = 0
     couter_per_obs = np.zeros(len(NewActiveObs))
     while (i < 5000) & any(SameNight):
@@ -1476,444 +1239,12 @@ def PGalinFoV_NObs(
                 SameNight[j] = False
             if (TIME_MIN >= NewActiveObsTime[j]) & SameNight[j]:
                 if obspar.strategy == "integrated":
-                    visible, altaz, tGals_aux = VisibleAtTime(
-                        ObservationTime, tGals_aux, obspar
-                    )
-
-                    if visible:
-                        # select galaxies within the slightly enlarged visibility window
-                        visiMask = altaz.alt.value > 90.0 - (
-                            obspar.maxZenith + obspar.FOV
-                        )
-                        visiGals = tGals_aux[visiMask]
-                        visiGals = ModifyCatalogue(
-                            prob, visiGals, obspar.FOV, sum_dP_dV
-                        )
-
-                        mask, minz = FulfillsRequirement(
-                            visiGals, obspar, UsePix=False, time=ObservationTime
-                        )
-                        if obspar.useGreytime:
-                            maskgrey = FulfillsRequirementGreyObservations(
-                                ObservationTime, visiGals, obspar
-                            )
-                            finalGals = visiGals[mask & maskgrey]
-                        if not obspar.useGreytime:
-                            finalGals = visiGals[mask]
-
-                        if not len(finalGals):
-                            logger.info(
-                                f"Condition not met at {ObservationTime}: no surviving galaxies."
-                            )
-                        elif finalGals["dp_dV_FOV"][0] > obspar.minProbcut:
-                            # final galaxies within the FoV
-                            # print(f"Condition met at {ObservationTime}: dp/dV_FOV = {finalGals['dp_dV_FOV'][0]} is greater than {obspar.minProbcut}")
-                            if (
-                                (finalGals["dp_dV_FOV"][0] < (2 * obspar.minProbcut))
-                                and (sum(P_GWarray) > 0.40)
-                                and obspar.secondRound
-                            ):
-                                logger.info(
-                                    f"Probability: {finalGals['dp_dV_FOV'][:1]}"
-                                )
-                                visible, altaz, tGals_aux2 = VisibleAtTime(
-                                    ObservationTime, tGals_aux2, obspar
-                                )
-                                if visible:
-                                    visiMask = altaz.alt.value > 90.0 - (
-                                        obspar.maxZenith + obspar.FOV
-                                    )
-                                    visiGals2 = tGals_aux2[visiMask]
-                                    visiGals2 = ModifyCatalogue(
-                                        prob, visiGals2, obspar.FOV, sum_dP_dV
-                                    )
-
-                                    mask, minz = FulfillsRequirement(
-                                        visiGals2,
-                                        obspar,
-                                        UsePix=False,
-                                        time=ObservationTime,
-                                    )
-
-                                    if obspar.useGreytime:
-                                        maskgrey = FulfillsRequirementGreyObservations(
-                                            ObservationTime, visiGals2, obspar
-                                        )
-                                        finalGals2 = visiGals2[mask & maskgrey]
-                                    if not obspar.useGreytime:
-                                        finalGals2 = visiGals2[mask]
-                                    # No round-2 candidate left: fall back to round 1
-                                    visible = len(finalGals2) > 0
-                                if visible:
-                                    p_gal, p_gw, tGals_aux2, alreadysumipixarray2 = (
-                                        ComputeProbPGALIntegrateFoV(
-                                            prob,
-                                            skymap.is_nested,
-                                            ObservationTime,
-                                            obspar.location,
-                                            finalGals2,
-                                            False,
-                                            visiGals2,
-                                            tGals_aux2,
-                                            sum_dP_dV,
-                                            alreadysumipixarray2,
-                                            nside,
-                                            minz,
-                                            obspar,
-                                            counter,
-                                            nameEvent,
-                                            dirName,
-                                            obspar.doPlot,
-                                        )
-                                    )
-                                    RAarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals2["RAJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    DECarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals2["DEJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    Round.append(2)
-                                    P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                    P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                    ObservationTime = str(ObservationTime).split(".")[0]
-                                    try:
-                                        ObservationTime = datetime.datetime.strptime(
-                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                        )
-                                    except Exception:  # noqa: BLE001
-                                        ObservationTime = str(ObservationTime).split(
-                                            "+"
-                                        )[0]
-                                        ObservationTime = datetime.datetime.strptime(
-                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                        )
-                                    ObservationTimearray.append(ObservationTime)
-                                    ObsName.append(obspar.obs_name)
-                                    counter = counter + 1
-                                    couter_per_obs[j] += 1
-                                    Duration.append(obspar.duration)
-                                    Fov_obs.append(obspar.FOV)
-                                else:
-                                    p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                        ComputeProbPGALIntegrateFoV(
-                                            prob,
-                                            skymap.is_nested,
-                                            ObservationTime,
-                                            obspar.location,
-                                            finalGals,
-                                            False,
-                                            visiGals,
-                                            tGals_aux,
-                                            sum_dP_dV,
-                                            alreadysumipixarray1,
-                                            nside,
-                                            minz,
-                                            obspar,
-                                            counter,
-                                            nameEvent,
-                                            dirName,
-                                            obspar.doPlot,
-                                        )
-                                    )
-                                    RAarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals["RAJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    DECarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals["DEJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    Round.append(1)
-                                    P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                    P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                    ObservationTime = str(ObservationTime).split(".")[0]
-                                    try:
-                                        ObservationTime = datetime.datetime.strptime(
-                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                        )
-                                    except Exception:  # noqa: BLE001
-                                        ObservationTime = str(ObservationTime).split(
-                                            "+"
-                                        )[0]
-                                        ObservationTime = datetime.datetime.strptime(
-                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                        )
-                                    ObservationTimearray.append(ObservationTime)
-                                    ObsName.append(obspar.obs_name)
-                                    counter = counter + 1
-                                    couter_per_obs[j] += 1
-                                    Duration.append(obspar.duration)
-                                    Fov_obs.append(obspar.FOV)
-
-                            else:
-                                # print("\n=================================")
-                                # print("TARGET COORDINATES AND DETAILS...")
-                                # print("=================================")
-                                # print(finalGals['RAJ2000', 'DEJ2000', 'Bmag', 'Dist', 'Alt', 'dp_dV','dp_dV_FOV'][:1])
-                                p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                    ComputeProbPGALIntegrateFoV(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        obspar.location,
-                                        finalGals,
-                                        False,
-                                        visiGals,
-                                        tGals_aux,
-                                        sum_dP_dV,
-                                        alreadysumipixarray1,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        nameEvent,
-                                        dirName,
-                                        obspar.doPlot,
-                                    )
-                                )
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["RAJ2000"][0]))
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["DEJ2000"][0]))
-                                    )
-                                )
-                                Round.append(1)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTime = str(ObservationTime).split(".")[0]
-                                try:
-                                    ObservationTime = datetime.datetime.strptime(
-                                        ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                    )
-                                except Exception:  # noqa: BLE001
-                                    ObservationTime = str(ObservationTime).split("+")[0]
-                                    ObservationTime = datetime.datetime.strptime(
-                                        ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                    )
-                                ObservationTimearray.append(ObservationTime)
-                                ObsName.append(obspar.obs_name)
-                                counter = counter + 1
-                                couter_per_obs[j] += 1
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-
-                        else:
-                            logger.info(
-                                f"Condition NOT met at {ObservationTime}: dp/dV_FOV = {finalGals['dp_dV_FOV'][0]} is greater than {obspar.minProbcut}"
-                            )
-
-                if obspar.strategy == "targeted":
-                    visible, altaz, tGals_aux = VisibleAtTime(
-                        ObservationTime, tGals_aux, obspar
-                    )
-                    if visible:
-                        # select galaxies within the slightly enlarged visibility window
-                        visiMask = altaz.alt.value > 90.0 - (
-                            obspar.maxZenith + obspar.FOV
-                        )
-                        visiGals = tGals_aux[visiMask]
-                        mask, minz = FulfillsRequirement(
-                            visiGals, obspar, UsePix=False, time=ObservationTime
-                        )
-                        if obspar.useGreytime:
-                            maskgrey = FulfillsRequirementGreyObservations(
-                                ObservationTime, visiGals, obspar
-                            )
-                            finalGals = visiGals[mask & maskgrey]
-                        if not obspar.useGreytime:
-                            finalGals = visiGals[mask]
-                        # print('finalGals', finalGals,tGals['dp_dV'][:1]*obspar.minProbcut)
-                        if not len(finalGals):
-                            logger.info(
-                                f"Condition not met at {ObservationTime}: no surviving galaxies."
-                            )
-                        elif (
-                            finalGals["dp_dV"][0]
-                            > tGals["dp_dV"][:1] * obspar.minProbcut
-                        ):
-                            logger.info(
-                                f"Condition met at {ObservationTime}: dp/dV = {finalGals['dp_dV'][0]} is greater than {obspar.minProbcut}"
-                            )
-                            if (
-                                (finalGals["dp_dV"][0] < (2 * obspar.minProbcut))
-                                and (sum(P_GWarray) > 0.40)
-                                and obspar.secondRound
-                            ):
-                                visible, altaz, tGals_aux2 = VisibleAtTime(
-                                    ObservationTime, tGals_aux2, obspar
-                                )
-                                if visible:
-                                    visiMask = altaz.alt.value > 90.0 - (
-                                        obspar.maxZenith + obspar.FOV
-                                    )
-                                    visiGals2 = tGals_aux2[visiMask]
-                                    mask, minz = FulfillsRequirement(
-                                        visiGals2,
-                                        obspar,
-                                        UsePix=False,
-                                        time=ObservationTime,
-                                    )
-
-                                    if obspar.useGreytime:
-                                        maskgrey = FulfillsRequirementGreyObservations(
-                                            ObservationTime, visiGals2, obspar
-                                        )
-                                        finalGals2 = visiGals2[mask & maskgrey]
-                                    if not obspar.useGreytime:
-                                        finalGals2 = visiGals2[mask]
-                                    # No round-2 candidate left: fall back to round 1
-                                    visible = len(finalGals2) > 0
-                                if visible:
-                                    p_gal, p_gw, tGals_aux2, alreadysumipixarray2 = (
-                                        ComputeProbGalTargeted(
-                                            prob,
-                                            skymap.is_nested,
-                                            ObservationTime,
-                                            finalGals2,
-                                            visiGals2,
-                                            tGals_aux2,
-                                            sum_dP_dV,
-                                            alreadysumipixarray2,
-                                            nside,
-                                            minz,
-                                            obspar,
-                                            counter,
-                                            dirName,
-                                        )
-                                    )
-
-                                    RAarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals2["RAJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    DECarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals2["DEJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    Round.append(2)
-                                    P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                    P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                    ObservationTimearray.append(
-                                        ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                    )
-                                    ObsName.append(obspar.obs_name)
-                                    counter = counter + 1
-                                    couter_per_obs[j] += 1
-                                    Duration.append(obspar.duration)
-                                    Fov_obs.append(obspar.FOV)
-
-                                else:
-                                    p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                        ComputeProbGalTargeted(
-                                            prob,
-                                            skymap.is_nested,
-                                            ObservationTime,
-                                            finalGals,
-                                            visiGals,
-                                            tGals_aux,
-                                            sum_dP_dV,
-                                            alreadysumipixarray1,
-                                            nside,
-                                            minz,
-                                            obspar,
-                                            counter,
-                                            dirName,
-                                        )
-                                    )
-                                    RAarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals["RAJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    DECarray.append(
-                                        float(
-                                            "{:3.4f}".format(
-                                                float(finalGals["DEJ2000"][0])
-                                            )
-                                        )
-                                    )
-                                    Round.append(1)
-                                    P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                    P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                    ObservationTimearray.append(
-                                        ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                    )
-                                    ObsName.append(obspar.obs_name)
-                                    counter = counter + 1
-                                    couter_per_obs[j] += 1
-                                    Duration.append(obspar.duration)
-                                    Fov_obs.append(obspar.FOV)
-                            else:
-                                # print("We are in round 1")
-                                p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
-                                    ComputeProbGalTargeted(
-                                        prob,
-                                        skymap.is_nested,
-                                        ObservationTime,
-                                        finalGals,
-                                        visiGals,
-                                        tGals_aux,
-                                        sum_dP_dV,
-                                        alreadysumipixarray1,
-                                        nside,
-                                        minz,
-                                        obspar,
-                                        counter,
-                                        dirName,
-                                    )
-                                )
-                                RAarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["RAJ2000"][0]))
-                                    )
-                                )
-                                DECarray.append(
-                                    float(
-                                        "{:3.4f}".format(float(finalGals["DEJ2000"][0]))
-                                    )
-                                )
-                                Round.append(1)
-                                P_GALarray.append(float(f"{p_gal:1.4f}"))
-                                P_GWarray.append(float(f"{p_gw:1.4f}"))
-                                ObservationTimearray.append(
-                                    ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                                )
-                                ObsName.append(obspar.obs_name)
-                                counter = counter + 1
-                                couter_per_obs[j] += 1
-                                Duration.append(obspar.duration)
-                                Fov_obs.append(obspar.FOV)
-
-                        else:
-                            logger.info(
-                                f"Condition NOT met at {ObservationTime}: dp/dV = {finalGals['dp_dV'][0]} is greater than {obspar.minProbcut}"
-                            )
+                    # As in PGWinFoV_NObs; the targeted strategy gives text
+                    time_label = _to_the_second(ObservationTime)
+                else:
+                    time_label = ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
+                if schedule.observe(ObservationTime, obspar, time_label):
+                    couter_per_obs[j] += 1
 
                 # HERE WE DETERMINE THE OBSERVATION DURATION ... FOR NOW WE USE 30 MINS FOR ALL
                 NewActiveObsTime[j] = NewActiveObsTime[j] + datetime.timedelta(
@@ -1945,32 +1276,9 @@ def PGalinFoV_NObs(
 
         i += 1
 
-    SuggestedPointings = Table(
-        [
-            ObservationTimearray,
-            RAarray,
-            DECarray,
-            P_GWarray,
-            P_GALarray,
-            Round,
-            ObsName,
-            Duration,
-            Fov_obs,
-        ],
-        names=[
-            "Time[UTC]",
-            "RA[deg]",
-            "DEC[deg]",
-            "PGW",
-            "Pgal",
-            "Round",
-            "ObsName",
-            "Duration",
-            "FoV",
-        ],
-    )
-    logger.info(f"The total probability PGal: {np.sum(P_GALarray)}")
-    logger.info(f"The total probability PGW: {np.sum(P_GWarray)}")
+    SuggestedPointings = schedule.table()
+    logger.info(f"The total probability PGal: {np.sum(SuggestedPointings['Pgal'])}")
+    logger.info(f"The total probability PGW: {np.sum(SuggestedPointings['PGW'])}")
     return SuggestedPointings, tGals0, obsparameters
 
 
