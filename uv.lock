@@ -4369,6 +4369,7 @@ all = [
     { name = "pytest-astropy" },
     { name = "pytest-cov" },
     { name = "pytest-doctestplus" },
+    { name = "requests" },
     { name = "setuptools-scm" },
     { name = "skyfield-data" },
     { name = "sphinxcontrib-bibtex" },
@@ -4405,6 +4406,7 @@ tests = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-doctestplus" },
+    { name = "requests" },
     { name = "skyfield-data" },
 ]
 
@@ -4436,6 +4438,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'tests'" },
     { name = "pytest-doctestplus", marker = "extra == 'tests'" },
     { name = "pytz" },
+    { name = "requests", marker = "extra == 'tests'" },
     { name = "scikit-learn", specifier = ">=1.6.1" },
     { name = "scipy" },
     { name = "setuptools", specifier = ">=64,<71" },

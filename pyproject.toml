@@ -56,6 +56,7 @@ tests = [
     "pytest-cov",
     "pytest-doctestplus",
     "nbmake>=1.5.5",
+    "requests",
     "skyfield-data",
 ]
 
