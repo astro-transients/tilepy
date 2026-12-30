@@ -2260,6 +2260,7 @@ def PGWinFoV_Space_NObs(
         dirName,
         obspar.datasetDir,
         obspar.SAAThreshold,
+        getattr(obspar, "igrfcoeffs", None),
     )
 
     i = 0
@@ -2504,6 +2505,7 @@ def PGalinFoV_Space_NObs(
         dirName,
         obspar.datasetDir,
         obspar.SAAThreshold,
+        getattr(obspar, "igrfcoeffs", None),
     )
 
     i = 0

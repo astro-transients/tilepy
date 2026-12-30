@@ -47,6 +47,7 @@ from skyfield import almanac
 from skyfield.api import E, Loader, N, load, wgs84
 from skyfield.jpllib import SpiceKernel
 
+from . import _igrf
 from ._fast import (
     CoveredPixels,
     FoVSumCache,
@@ -427,7 +428,27 @@ class Tools:
         )
 
     @classmethod
-    def is_in_saa_opt(cls, satellite, current_time, threshold_nT, datasetDir):
+    def is_in_saa_opt(
+        cls, satellite, current_time, threshold_nT, datasetDir, igrfcoeffs=None
+    ):
+        """
+        Whether the geomagnetic field at the position of the satellite is
+        weaker than ``threshold_nT``.
+
+        Parameters
+        ----------
+        satellite : skyfield.sgp4lib.EarthSatellite
+            The satellite.
+        current_time : skyfield.timelib.Time
+            Time of the observation; the field is the one of that date.
+        threshold_nT : float
+            Field strength in nT below which the satellite is taken to be in
+            the South Atlantic Anomaly.
+        datasetDir : str
+            Directory of the IGRF coefficient file.
+        igrfcoeffs : str, optional
+            Name of the IGRF coefficient file, ``igrf13coeffs.txt`` by default.
+        """
         geocentric = satellite.at(current_time)
         subpoint = geocentric.subpoint()
 
@@ -435,28 +456,17 @@ class Tools:
         lon = subpoint.longitude.degrees
         alt_km = subpoint.elevation.km
 
-        # Convert Skyfield time to datetime → decimal year
-        # dt = current_time.utc_datetime()  # get Python datetime object in UTC
-        # year = (
-        #     dt.year
-        #     + (
-        #         dt.timetuple().tm_yday
-        #         - 1
-        #         + dt.hour / 24
-        #         + dt.minute / 1440
-        #         + dt.second / 86400
-        #     )
-        #     / 365.25
-        # )
-
-        coeffs = load_igrf_coeffs(f"{datasetDir}/igrf13coeffs.txt")
+        coeffs = load_igrf_coeffs(
+            Path(datasetDir) / (igrfcoeffs or "igrf13coeffs.txt"),
+            current_time.utc_datetime(),
+        )
 
         B_total = get_dipole_field(lat, lon, alt_km, coeffs)
 
-        logger.info(
-            f"[{satellite.name}] lat: {lat:.2f}, lon: {lon:.2f}, alt: {alt_km:.2f} km"
+        logger.debug(
+            f"[{satellite.name}] lat: {lat:.2f}, lon: {lon:.2f}, alt: {alt_km:.2f} km, "
+            f"magnetic field strength: {B_total:.1f} nT"
         )
-        logger.info(f"Magnetic field strength: {B_total:.1f} nT")
 
         return B_total < threshold_nT
 
@@ -594,55 +604,32 @@ def decimal_year(dt):
     return dt.year + (dt - start).total_seconds() / (end - start).total_seconds()
 
 
-def load_igrf_coeffs(filename="igrf13coeffs.txt"):
+def load_igrf_coeffs(filename="igrf13coeffs.txt", year=None):
     """
-    Load simplified IGRF coefficients (dipole only) from a full IGRF13 coefficient file.
-    This function skips headers and parses lines like:
-      g  1  0  -31543  ...  (only first g and h coefficients per line)
+    Coefficients of an IGRF coefficient file.
+
+    Parameters
+    ----------
+    filename : str or pathlib.Path
+        File in the text format distributed by IAGA, e.g. ``igrf13coeffs.txt``.
+    year : datetime.datetime or float, optional
+        Date, or decimal year, the coefficients are wanted for. They are
+        interpolated between the epochs of the file and follow its secular
+        variation after the last one. By default the last epoch of the file.
+        (The coefficients of the first epoch, 1900, used to be returned.)
+
+    Returns
+    -------
+    list of tuple
+        ``(n, m, g, h)`` for each degree and order, in nT.
     """
-
-    coeffs = []
-    with open(filename, "r") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue  # skip empty and comment lines
-
-            parts = line.split()
-            # first part is 'g' or 'h', then n, m, then many coefficients by year
-            if parts[0] not in ("g", "h"):
-                continue  # skip any weird line
-
-            try:
-                coeff_type = parts[0]  # 'g' or 'h'
-                n = int(parts[1])
-                m = int(parts[2])
-                coeff_value = float(parts[3])  # take coefficient for 1900.0 as example
-            except (ValueError, IndexError):
-                continue  # skip lines that don't parse
-
-            # Store as (n, m, g, h) in coeffs list; accumulate g and h separately
-            # We need to collect both g and h for the same (n,m)
-            # So accumulate in a dict first:
-            # We'll build a dict keyed by (n,m) to hold g and h coefficients
-
-            coeffs.append((coeff_type, n, m, coeff_value))
-
-    # Now, reorganize coeffs to dict keyed by (n,m) with g and h values:
-    coeff_dict = {}
-    for coeff_type, n, m, val in coeffs:
-        if (n, m) not in coeff_dict:
-            coeff_dict[(n, m)] = {"g": None, "h": None}
-        coeff_dict[(n, m)][coeff_type] = val
-
-    # Convert to list of tuples (n, m, g, h)
-    final_coeffs = []
-    for (n, m), vals in coeff_dict.items():
-        g_val = vals["g"] if vals["g"] is not None else 0.0
-        h_val = vals["h"] if vals["h"] is not None else 0.0
-        final_coeffs.append((n, m, g_val, h_val))
-
-    return final_coeffs
+    model = _igrf.load_model(str(filename))
+    g, h = _igrf.coefficients_at(model, year)
+    return [
+        (n, m, float(g[n, m]), float(h[n, m]))
+        for n in range(1, model.degree + 1)
+        for m in range(n + 1)
+    ]
 
 
 def get_dipole_field(lat_deg, lon_deg, alt_km, coeffs):

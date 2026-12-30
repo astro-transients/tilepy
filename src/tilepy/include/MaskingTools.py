@@ -421,6 +421,7 @@ def SAA_Times(
     dirName,
     datasetDir,
     SAAThreshold,
+    igrfcoeffs=None,
 ):
     SatTimes = []
     i = 0
@@ -429,7 +430,9 @@ def SAA_Times(
         SatelliteTime = GetSatelliteTime(SatelliteName, current_time)
 
         saa.append(
-            Tools.is_in_saa_opt(SatelliteName, SatelliteTime, SAAThreshold, datasetDir)
+            Tools.is_in_saa_opt(
+                SatelliteName, SatelliteTime, SAAThreshold, datasetDir, igrfcoeffs
+            )
         )
         SatTimes.append(current_time)
 
