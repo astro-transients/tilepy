@@ -10,9 +10,7 @@ from tilepy.tools.VisualizationTools import CompareTwoTilings
 
 __all__ = ["PlottingTwoCampaigns"]
 
-logger = logging.getLogger(__name__)
-logger.addHandler(logging.StreamHandler())
-logger.setLevel(logging.INFO)
+logger = logging.getLogger("tilepy.scripts.PlottingTwoCampaigns")
 
 
 def PlottingTwoCampaigns(obspar, PointingsFile1, PointingsFile2):
@@ -128,7 +126,12 @@ def main():
     if not Path(outDir).exists():
         Path(outDir).mkdir(parents=True)
 
-    logging.basicConfig(filename=logname)
+    if not logging.getLogger().handlers:
+        # Messages go to the log file and to the terminal
+        logging.basicConfig(filename=logname)
+        console = logging.StreamHandler()
+        console.setFormatter(logging.Formatter("%(message)s"))
+        logging.getLogger().addHandler(console)
 
     obspar = ObservationParameters()
     obspar.add_parsed_args(

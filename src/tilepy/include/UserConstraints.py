@@ -36,8 +36,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-logger.addHandler(logging.StreamHandler())
-logger.setLevel(logging.INFO)
 
 # Modules loaded from a file path, keyed by (resolved path, modification time)
 _LOADED_FILES = {}

@@ -19,9 +19,7 @@ from tilepy.include.PointingTools import getdate
 
 __all__ = ["Tiling_Observations"]
 
-logger = logging.getLogger(__name__)
-logger.addHandler(logging.StreamHandler())
-logger.setLevel(logging.INFO)
+logger = logging.getLogger("tilepy.scripts.Tiling_Observations")
 
 
 def Tiling_Observations(obsparameters):
@@ -185,7 +183,12 @@ def main():
     if not Path(outDir).exists():
         Path(outDir).mkdir(parents=True)
 
-    logging.basicConfig(filename=logname)
+    if not logging.getLogger().handlers:
+        # Messages go to the log file and to the terminal
+        logging.basicConfig(filename=logname)
+        console = logging.StreamHandler()
+        console.setFormatter(logging.Formatter("%(message)s"))
+        logging.getLogger().addHandler(console)
 
     if skymap is None and mode not in ["gaussian"]:
         raise ValueError(
