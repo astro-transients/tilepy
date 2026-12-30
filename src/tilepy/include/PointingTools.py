@@ -48,6 +48,12 @@ from skyfield import almanac
 from skyfield.api import E, Loader, N, load, wgs84
 from skyfield.jpllib import SpiceKernel
 
+from ._fast import (
+    CoveredPixels,
+    FoVSumCache,
+    mark_covered,
+    uncovered,
+)
 from .UserConstraints import EvaluateUserConstraints
 
 if six.PY2:
@@ -1445,6 +1451,24 @@ def GetBestNSIDE(ReducedNSIDE, HRnside, fov):
     return max_nside, best_nside
 
 
+def _fov_sum_cache(covered, radecs, highres, HRnside, radius, is_nested):
+    """
+    The sums of ``highres`` in the FoV of the candidates ``radecs``, as far as
+    they are known, for the pixels in ``covered`` (a `CoveredPixels`).
+    """
+
+    def new_cache():
+        phi = np.deg2rad(radecs.ra.value)
+        theta = 0.5 * np.pi - np.deg2rad(radecs.dec.value)
+        cache = FoVSumCache(hp.ang2vec(theta, phi), np.deg2rad(radius), HRnside)
+        # The key holds ids: keep the objects alive as long as the cache
+        cache.inputs = (radecs, highres)
+        return cache
+
+    key = (id(radecs), id(highres), HRnside, float(radius), bool(is_nested))
+    return covered.cache(key, new_cache)
+
+
 def ComputeProbability2D(
     obspar,
     prob,
@@ -1482,24 +1506,19 @@ def ComputeProbability2D(
     frame = co.AltAz(obstime=time, location=observatory)
     thisaltaz = radecs.transform_to(frame)
 
+    # Zenith angle mask
+    visible = thisaltaz.alt.value > 90.0 - maxZenith
     if useGreytime:
         moonaltazs = get_body("moon", Time(time, scale="utc")).transform_to(
             AltAz(obstime=Time(time, scale="utc"), location=observatory)
         )
         # Zenith and Moon angular distance mask
-        pix_ra = radecs.ra.value[
-            (thisaltaz.alt.value > 90.0 - maxZenith)
-            & (thisaltaz.separation(moonaltazs) > (90.0 - maxZenith) * u.deg)
-        ]
-        pix_dec = radecs.dec.value[
-            (thisaltaz.alt.value > 90 - maxZenith)
-            & (thisaltaz.separation(moonaltazs) > (90.0 - maxZenith) * u.deg)
-        ]
+        visible &= thisaltaz.separation(moonaltazs) > (90.0 - maxZenith) * u.deg
 
-    else:
-        # Zenith angle mask
-        pix_ra = radecs.ra.value[(thisaltaz.alt.value > 90.0 - maxZenith)]
-        pix_dec = radecs.dec.value[thisaltaz.alt.value > 90.0 - maxZenith]
+    # Positions of the candidate pointings in radecs
+    candidates = np.flatnonzero(visible)
+    pix_ra = radecs.ra.value[candidates]
+    pix_dec = radecs.dec.value[candidates]
 
     # Optional user-defined constraints on the remaining candidate pointings
     if getattr(obspar, "userConstraints", None):
@@ -1508,6 +1527,7 @@ def ComputeProbability2D(
             co.SkyCoord(pix_ra, pix_dec, frame="icrs", unit=(u.deg, u.deg)),
             obspar,
         )
+        candidates = candidates[usermask]
         pix_ra, pix_dec = pix_ra[usermask], pix_dec[usermask]
 
     phipix = np.deg2rad(pix_ra)
@@ -1515,52 +1535,54 @@ def ComputeProbability2D(
 
     ipix = hp.ang2pix(reducedNside, thetapix, phipix, nest=is_nested)
 
-    dp_Pix_Fov = np.empty(len(pix_ra), dtype=object)
+    # Probability in the FoV of each candidate, from the pixels at HR NSIDE
+    # that no earlier pointing covered
+    if isinstance(ipixlistHR, CoveredPixels):
+        # Kept from one time step to the next: only the candidates close to a
+        # new pointing are computed again
+        sums = _fov_sum_cache(ipixlistHR, radecs, highres, HRnside, radius, is_nested)
+        for i in sums.missing(candidates):
+            ipix_discfull = hp.query_disc(
+                HRnside, sums.xyz[i], np.deg2rad(radius), nest=is_nested
+            )
+            sums.store(i, highres[ipixlistHR.uncovered(ipix_discfull)].sum())
+        dp_dV_FOV = sums.value[candidates]
+    else:
+        xyzpix = hp.ang2vec(thetapix, phipix)
+        covered_hr = None
+        if len(ipixlistHR) > 0:
+            covered_hr = np.zeros(highres.size, dtype=bool)
+            covered_hr[np.asarray(ipixlistHR, dtype=np.intp)] = True
+
+        dp_dV_FOV = np.empty(len(candidates), dtype=float)
+        for i in range(len(candidates)):
+            # Pixels associated to a disk of radius centered in xyzpix[i] for HR NSIDE
+            ipix_discfull = hp.query_disc(
+                HRnside, xyzpix[i], np.deg2rad(radius), nest=is_nested
+            )
+            if covered_hr is not None:
+                ipix_discfull = ipix_discfull[~covered_hr[ipix_discfull]]
+            dp_dV_FOV[i] = highres[ipix_discfull].sum()
 
     cat_pix = Table(
-        [ipix, pix_ra, pix_dec, dp_Pix_Fov],
+        [ipix, pix_ra, pix_dec, dp_dV_FOV],
         names=("PIX", "PIXRA", "PIXDEC", "PIXFOVPROB"),
     )
 
-    dp_dV_FOV = []
-
-    xyzpix = hp.ang2vec(thetapix, phipix)
-
-    covered_hr = None
-    if ipixlistHR:
-        covered_hr = np.zeros(highres.size, dtype=bool)
-        covered_hr[np.asarray(ipixlistHR, dtype=np.intp)] = True
-
-    # Grid-scheme and the connection between HR and LR
-    for i in range(len(cat_pix)):
-        # Pixels associated to a disk of radius centered in xyzpix[i] for HR NSIDE
-        ipix_discfull = hp.query_disc(
-            HRnside, xyzpix[i], np.deg2rad(radius), nest=is_nested
-        )
-        if covered_hr is None:
-            # No mask needed
-            HRprob = highres[ipix_discfull].sum()
-        else:
-            uncovered_pixels = ipix_discfull[~covered_hr[ipix_discfull]]
-            HRprob = highres[uncovered_pixels].sum()
-        dp_dV_FOV.append(HRprob)
-    cat_pix["PIXFOVPROB"] = dp_dV_FOV
-
     # Mask already observed pixels
-    mask = np.isin(cat_pix["PIX"], ipixlist, invert=True)
-    if all(np.isin(cat_pix["PIX"], ipixlist, invert=False)):
+    if isinstance(ipixlist, CoveredPixels):
+        observed = ipixlist.contains(ipix)
+    else:
+        observed = np.isin(ipix, ipixlist)
+    if observed.all():
         maskcat_pix = cat_pix
     else:
-        maskcat_pix = cat_pix[mask]
+        maskcat_pix = cat_pix[~observed]
     # Sort table
     sortcat1 = maskcat_pix[np.flipud(np.argsort(maskcat_pix["PIXFOVPROB"]))]
 
     # Mask occulted pixels for this round without affecting ipixlist and ipixlistHR
-    mask2 = np.isin(sortcat1["PIX"], ipixlistOcc, invert=True)
-    if all(np.isin(sortcat1["PIX"], ipixlistOcc, invert=False)):
-        sortcat2 = sortcat1[mask2]
-    else:
-        sortcat2 = sortcat1[mask2]
+    sortcat2 = sortcat1[np.isin(sortcat1["PIX"], ipixlistOcc, invert=True)]
     # Sort table
     sortcat = sortcat2[np.flipud(np.argsort(sortcat2["PIXFOVPROB"]))]
 
@@ -1590,11 +1612,15 @@ def ComputeProbability2D(
         thetap = float(0.5 * np.pi - np.deg2rad(targetCoord.dec.deg))
         xyz = hp.ang2vec(thetap, phip)
 
-        ipixlistHR.extend(
-            hp.query_disc(HRnside, xyz, np.deg2rad(radius), nest=is_nested)
+        mark_covered(
+            ipixlistHR,
+            hp.query_disc(HRnside, xyz, np.deg2rad(radius), nest=is_nested),
+            xyz,
+            np.deg2rad(radius),
+            HRnside,
         )
         ipix_disc = hp.query_disc(reducedNside, xyz, np.deg2rad(radius), nest=is_nested)
-        ipixlist.extend(ipix_disc)
+        mark_covered(ipixlist, ipix_disc)
 
         ##################################
         # PLOT THE RESULTS
@@ -1782,11 +1808,8 @@ def SubtractPointings2D(
         # Get the pixels for the ipix_disc (low res)
         xyz = hp.ang2vec(t, p)
         ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
-        effectiveipix_disc = []
-        for j, valuej in enumerate(ipix_disc):
-            if valuej not in pixlist:
-                effectiveipix_disc.append(valuej)
-            pixlist.append(valuej)
+        effectiveipix_disc = uncovered(pixlist, ipix_disc)
+        mark_covered(pixlist, ipix_disc)
         P_GW.append(prob[effectiveipix_disc].sum())
 
         logger.info(
@@ -1794,9 +1817,7 @@ def SubtractPointings2D(
         )
         # Save the ipixels in HR
         ipix_discHR = hp.query_disc(HRnside, xyz, np.deg2rad(radius), nest=is_nested)
-        for k, valuek in enumerate(ipix_discHR):
-            if valuek not in pixlistHR:
-                pixlistHR.append(valuek)
+        mark_covered(pixlistHR, uncovered(pixlistHR, ipix_discHR))
 
     return pixlist, pixlistHR, np.sum(P_GW), pointings_subtracted
 
@@ -2021,12 +2042,9 @@ def ComputeProbGalTargeted(
 
     ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
 
-    effectiveipix_disc = []
-
-    for j in range(len(ipix_disc)):
-        if ipix_disc[j] not in talreadysumipixarray:
-            effectiveipix_disc.append(ipix_disc[j])
-        talreadysumipixarray.append(ipix_disc[j])
+    # Pixels of the disc that no earlier pointing covered
+    effectiveipix_disc = uncovered(talreadysumipixarray, ipix_disc)
+    mark_covered(talreadysumipixarray, ipix_disc)
 
     P_GW = prob[effectiveipix_disc].sum()
 
@@ -2236,12 +2254,9 @@ def SubtractGalaxiesCircle(
     p = coordinates.ra.rad
     xyz = hp.ang2vec(t, p)
     ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
-    effectiveipix_disc = []
-
-    for j in range(len(ipix_disc)):
-        if ipix_disc[j] not in talreadysumipixarray:
-            effectiveipix_disc.append(ipix_disc[j])
-        talreadysumipixarray.append(ipix_disc[j])
+    # Pixels of the disc that no earlier pointing covered
+    effectiveipix_disc = uncovered(talreadysumipixarray, ipix_disc)
+    mark_covered(talreadysumipixarray, ipix_disc)
 
     P_GW = prob[effectiveipix_disc].sum()
     P_Gal = (
@@ -2411,12 +2426,9 @@ def ComputeProbPGALIntegrateFoV(
 
     ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
 
-    effectiveipix_disc = []
-
-    for j in range(len(ipix_disc)):
-        if ipix_disc[j] not in talreadysumipixarray:
-            effectiveipix_disc.append(ipix_disc[j])
-        talreadysumipixarray.append(ipix_disc[j])
+    # Pixels of the disc that no earlier pointing covered
+    effectiveipix_disc = uncovered(talreadysumipixarray, ipix_disc)
+    mark_covered(talreadysumipixarray, ipix_disc)
 
     P_GW = prob[effectiveipix_disc].sum()
 

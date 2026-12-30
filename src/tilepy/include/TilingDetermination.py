@@ -33,6 +33,7 @@ from six.moves import configparser
 
 from tilepy.progress import report
 
+from ._fast import CoveredPixels
 from .MaskingTools import (
     FulfillsRequirement,
     FulfillsRequirementGreyObservations,
@@ -158,10 +159,11 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
 
     RAarray = []
     DECarray = []
-    pixlist = []
-    pixlistHR = []
-    pixlist1 = []
-    pixlistHR1 = []
+    # Pixels covered by the pointings, at the two resolutions, for both rounds
+    pixlist = CoveredPixels.for_nside(obspar.reducedNside)
+    pixlistHR = CoveredPixels.for_nside(obspar.HRnside)
+    pixlist1 = CoveredPixels.for_nside(obspar.reducedNside)
+    pixlistHR1 = CoveredPixels.for_nside(obspar.HRnside)
     P_GWarray = []
     ObservationTimearray = []
     Round = []
@@ -439,8 +441,9 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         status="in_progress",
     )
 
-    alreadysumipixarray1 = []
-    alreadysumipixarray2 = []
+    # Pixels covered by the pointings of the two rounds
+    alreadysumipixarray1 = CoveredPixels.for_nside(nside)
+    alreadysumipixarray2 = CoveredPixels.for_nside(nside)
 
     #########################
     maxRuns = obspar.maxRuns
@@ -1122,10 +1125,11 @@ def PGWinFoV_NObs(
     #################################################################################################################################################
     RAarray = []
     DECarray = []
-    pixlist = []
-    pixlistHR = []
-    pixlist1 = []
-    pixlistHR1 = []
+    # Pixels covered by the pointings, at the two resolutions, for both rounds
+    pixlist = CoveredPixels.for_nside(obsparameters[0].reducedNside)
+    pixlistHR = CoveredPixels.for_nside(obsparameters[0].HRnside)
+    pixlist1 = CoveredPixels.for_nside(obsparameters[0].reducedNside)
+    pixlistHR1 = CoveredPixels.for_nside(obsparameters[0].HRnside)
     P_GWarray = []
     ObservationTimearray = []
     Round = []
@@ -1379,8 +1383,9 @@ def PGalinFoV_NObs(
     ObservationTimearray = []
     RAarray = []
     DECarray = []
-    alreadysumipixarray1 = []
-    alreadysumipixarray2 = []
+    # Pixels covered by the pointings of the two rounds
+    alreadysumipixarray1 = CoveredPixels.for_nside(obsparameters[0].HRnside)
+    alreadysumipixarray2 = CoveredPixels.for_nside(obsparameters[0].HRnside)
     Round = []
     ObsName = []
     Duration = []
@@ -1936,12 +1941,13 @@ def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
     DECarray = []
     P_GWarray = []
     Occultedpixels = []
-    pixlist = []
-    pixlistHR = []
     obspar = obsparameters[0]
 
     radius = obspar.FOV
     HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
+    # Pixels covered by previous pointings and by the positions chosen here
+    pixlist = CoveredPixels.for_nside(reducedNside)
+    pixlistHR = CoveredPixels.for_nside(HRnside)
 
     # Retrieve maps
     prob = skymap.getMap("prob", reducedNside)
@@ -2026,14 +2032,15 @@ def GetBestTiles3D(skymap, nameEvent, PointingFile, galFile, obsparameters, dirN
 
     RAarray = []
     DECarray = []
-    pixlist = []
-    pixlistHR = []
     ObsName = []
     Occultedpixels = []
 
     obspar = obsparameters[0]
     radius = obspar.FOV
     HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
+    # Pixels covered by previous pointings and by the positions chosen here
+    pixlist = CoveredPixels.for_nside(reducedNside)
+    pixlistHR = CoveredPixels.for_nside(HRnside)
 
     maxRuns = obspar.maxRuns
 
@@ -2145,8 +2152,6 @@ def PGWinFoV_Space_NObs(
 
     RAarray = []
     DECarray = []
-    pixlist = []
-    pixlistHR = []
     P_GWarray = []
     ObsName = []
     Occultedpixels = []
@@ -2154,6 +2159,9 @@ def PGWinFoV_Space_NObs(
     obspar = obsparameters[0]
     radius = obspar.FOV
     HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
+    # Pixels covered by previous pointings and by the positions chosen here
+    pixlist = CoveredPixels.for_nside(reducedNside)
+    pixlistHR = CoveredPixels.for_nside(HRnside)
     #################################################################################################################################################
 
     # Retrieve maps
@@ -2371,14 +2379,15 @@ def PGalinFoV_Space_NObs(
 
     RAarray = []
     DECarray = []
-    pixlist = []
-    pixlistHR = []
     ObsName = []
     Occultedpixels = []
 
     obspar = obsparameters[0]
     radius = obspar.FOV
     HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
+    # Pixels covered by previous pointings and by the positions chosen here
+    pixlist = CoveredPixels.for_nside(reducedNside)
+    pixlistHR = CoveredPixels.for_nside(HRnside)
     #################################################################################################################################################
 
     # Retrieve maps

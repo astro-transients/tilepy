@@ -39,6 +39,7 @@ from astropy.time import Time
 from numpy import ma
 from six.moves import configparser
 
+from ._fast import mark_covered, uncovered
 from .PointingTools import ComputePGalinFOV, GetSatelliteTime, Tools
 from .UserConstraints import EvaluateUserConstraints
 
@@ -479,21 +480,12 @@ def GetBestGridPos2D(
         else:
             raise ValueError("Shape must be 'circle' or 'polygon'.")
 
-        if len(ipixlistHR) == 0:
-            # No mask needed
-            HRprob = highres[ipix_discfull].sum()
-            HRprobf = highres[ipix_discfull].sum()
-            ipixlistHR.extend(ipix_discfull)
-        else:
-            # Mask the ipix_discfull with the pixels that are already observed. I think the problem is here
-            maskComputeProb = np.isin(ipix_discfull, ipixlistHR, invert=True)
-            # Obtain list of pixel ID after the mask what has been observed already
-            m_ipix_discfull = ma.compressed(
-                ma.masked_array(ipix_discfull, mask=np.logical_not(maskComputeProb))
-            )
-            HRprob = highres[m_ipix_discfull].sum()
-            HRprobf = highres[ipix_discfull].sum()
-            ipixlistHR.extend(m_ipix_discfull)
+        # Probability in the pixels that no earlier position covers, and in
+        # the whole field of view
+        m_ipix_discfull = uncovered(ipixlistHR, ipix_discfull)
+        HRprob = highres[m_ipix_discfull].sum()
+        HRprobf = highres[ipix_discfull].sum()
+        mark_covered(ipixlistHR, m_ipix_discfull)
 
         if HRprob > minProbcut:
             sum_PGW.append(HRprob)
