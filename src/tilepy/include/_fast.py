@@ -40,6 +40,7 @@ __all__ = [
     "horizon_coordinates",
     "mark_covered",
     "moon_position",
+    "pairs_closer_than",
     "pixel_grid",
     "separation_deg",
     "sums_in_circles",
@@ -143,6 +144,43 @@ def sums_in_circles(lon, lat, weights, centre_lon, centre_lat, radius_deg):
         inside = within_circle(lon, lat, xyz, centre_lon[k], centre_lat[k], radius_deg)
         sums[k] = weights[inside].sum()
     return sums
+
+
+def pairs_closer_than(lon1, lat1, lon2, lat2, limit_deg):
+    """
+    Pairs of positions of two sets that are closer than ``limit_deg``.
+
+    Returns
+    -------
+    first, second : numpy.ndarray
+        Indices in the first and in the second set, such that
+        ``SkyCoord(lon1, lat1)[first].separation(SkyCoord(lon2, lat2)[second])``
+        is below the limit. The pairs are ordered by ``second``, then
+        ``first``, i.e. as a loop over the second set would find them.
+    """
+    lon1, lat1 = np.asarray(lon1, dtype=float), np.asarray(lat1, dtype=float)
+    lon2, lat2 = np.asarray(lon2, dtype=float), np.asarray(lat2, dtype=float)
+    xyz2 = unit_vectors(lon2, lat2)
+    cos_reach = _cos_reach(limit_deg)
+
+    first, second = [], []
+    for index in range(len(lon1)):
+        near = np.flatnonzero(
+            xyz2 @ unit_vectors(lon1[index], lat1[index]) >= cos_reach
+        )
+        if near.size:
+            separation = separation_deg(
+                lon1[index], lat1[index], lon2[near], lat2[near]
+            )
+            near = near[separation < limit_deg]
+            first.append(np.full(near.size, index))
+            second.append(near)
+    if not first:
+        return np.empty(0, dtype=int), np.empty(0, dtype=int)
+
+    first, second = np.concatenate(first), np.concatenate(second)
+    order = np.lexsort((first, second))
+    return first[order], second[order]
 
 
 # ---------------------------------------------------------------------------

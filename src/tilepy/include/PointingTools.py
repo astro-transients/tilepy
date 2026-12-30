@@ -21,6 +21,7 @@
 
 
 import datetime
+import functools
 import logging
 import os
 from pathlib import Path
@@ -53,6 +54,7 @@ from ._fast import (
     FoVSumCache,
     horizon_coordinates,
     mark_covered,
+    separation_deg,
     sums_in_circles,
     uncovered,
     unit_vectors,
@@ -1401,8 +1403,14 @@ def GetSatelliteTime(satellite_name, t):
     hour = dt.hour
     minute = dt.minute
     second = dt.second + dt.microsecond / 1e6  # Include microseconds
-    skyfield_time = load.timescale().utc(year, month, day, hour, minute, second)
+    skyfield_time = _timescale().utc(year, month, day, hour, minute, second)
     return skyfield_time
+
+
+@functools.lru_cache(maxsize=1)
+def _timescale():
+    """The skyfield timescale; building one reads its data files."""
+    return load.timescale()
 
 
 def GetSatellitePositions(satellite_name, t):
@@ -1868,32 +1876,28 @@ def TransformPixToRaDec(pix, is_nested, nside):
 
 
 def FindMatchingPixList(pix1, list2):
-    pix_values = list2["PIX"]
-    common_pix = set(pix1).intersection(pix_values)
-    filtered_rows = list2[[pix in common_pix for pix in pix_values]]
-    return filtered_rows
+    return list2[np.isin(list2["PIX"], pix1)]
 
 
 def FindMatchingCoords(option, radec1, radec2, is_nested, reducedNside):
     if option == 1:
-        firstvalue1_coords = co.SkyCoord(
-            ra=radec1["PIXRA"] * u.deg, dec=radec1["PIXDEC"] * u.deg
+        # Rows of radec1 that are not at the centre of one of the pixels
+        # radec2, within a small tolerance for "common" (1 arcsec). Pixels are
+        # much larger than that, so only the centre of the pixel a row falls
+        # in can be that close: no need to search all of radec2 for the
+        # closest centre.
+        tolerance = 1.0 / 3600.0
+        ra = np.asarray(radec1["PIXRA"], dtype=float)
+        dec = np.asarray(radec1["PIXDEC"], dtype=float)
+        pix = hp.ang2pix(reducedNside, ra, dec, nest=is_nested, lonlat=True)
+        centre_ra, centre_dec = hp.pix2ang(
+            reducedNside, pix, nest=is_nested, lonlat=True
         )
-
-        theta, phi = hp.pix2ang(reducedNside, radec2, nest=is_nested)
-        ra = np.rad2deg(phi)
-        dec = np.rad2deg(0.5 * np.pi - theta)
-        radec = co.SkyCoord(ra, dec, frame="icrs", unit=(u.deg, u.deg))
-
-        # Match each radec coordinate to closest in firstvalue1
-        idx, sep2d, _ = firstvalue1_coords.match_to_catalog_sky(radec)
-
-        # Define a small tolerance for "common" (e.g. 1 arcsec)
-        tolerance = 1.0 * u.arcsec
-        mask_no_match = sep2d > tolerance
+        match = np.isin(pix, np.asarray(radec2, dtype=np.int64))
+        match &= separation_deg(ra, dec, centre_ra, centre_dec) <= tolerance
 
         # Get matching rows
-        unmatched_rows = radec1[mask_no_match]
+        unmatched_rows = radec1[~match]
 
     if option == 2:
         idx, sep2d, _ = radec2.match_to_catalog_sky(radec1)

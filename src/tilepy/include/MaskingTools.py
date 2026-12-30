@@ -612,6 +612,8 @@ def GetBestGridPos3D(
     )
     lon, lat = galaxies.ra.deg, galaxies.dec.deg
     xyz = unit_vectors(lon, lat)
+    if n_sides > 0:
+        galaxies_xyz = galaxies.cartesian.xyz.value.T
     weights = np.asarray(cat["dp_dV"])
     # Galaxies that are in none of the accepted fields of view
     remaining = np.ones(len(cat), dtype=bool)
@@ -633,9 +635,7 @@ def GetBestGridPos3D(
                 centre_lon[element], centre_lat[element], FOV, n_sides, 0
             )
             inside = near[
-                Tools.points_in_spherical_polygon(
-                    vertices, galaxies[near].cartesian.xyz.value.T
-                )
+                Tools.points_in_spherical_polygon(vertices, galaxies_xyz[near])
             ]
         else:
             raise ValueError("Shape must be 'circle' or 'polygon'.")

@@ -33,7 +33,7 @@ from six.moves import configparser
 
 from tilepy.progress import report
 
-from ._fast import CoveredPixels
+from ._fast import CoveredPixels, pairs_closer_than
 from .MaskingTools import (
     FulfillsRequirement,
     FulfillsRequirementGreyObservations,
@@ -107,6 +107,15 @@ def _check_strategy(obspar):
             f"in the [tiling] section of the configuration of {obspar.obs_name}, "
             f"got {obspar.strategy!r}."
         )
+
+
+def _flatten_pixel_lists(pixel_lists):
+    """The pixels of all the lists, one after the other, as one list."""
+    if len(pixel_lists) == 0:
+        return []
+    return np.concatenate(
+        [np.asarray(pixels, dtype=np.int64) for pixels in pixel_lists]
+    ).tolist()
 
 
 def _space_time_step(obspar):
@@ -1183,6 +1192,7 @@ def PGWinFoV_NObs(
     counter = 0
     i = 0
     couter_per_obs = np.zeros(len(NewActiveObs))
+    satellites = {}
     logger.info(f"------NewActiveObsTime--------\n{NewActiveObs[0].obs_name}")
     while (i < 500) & any(SameNight):
         for j, obs in enumerate(NewActiveObs):
@@ -1195,7 +1205,11 @@ def PGWinFoV_NObs(
             ITERATION_OBS += 1
 
             if obspar.base == "space":
-                SatelliteName = GetSatelliteName(obspar.obs_name, obspar.stationsurl)
+                # Read the orbital elements once per satellite, not at every step
+                satellite_key = (obspar.obs_name, obspar.stationsurl)
+                if satellite_key not in satellites:
+                    satellites[satellite_key] = GetSatelliteName(*satellite_key)
+                SatelliteName = satellites[satellite_key]
 
             if couter_per_obs[j] >= maxRuns:
                 SameNight[j] = False
@@ -2305,9 +2319,9 @@ def PGWinFoV_Space_NObs(
         i += 1
 
     # WE CAN GET THE LIST OF PIXELS AVAILABLE AT ALL TIMES
-    Occultedpixels = [item for sublist in Occultedpixels for item in sublist]
+    Occultedpixels = _flatten_pixel_lists(Occultedpixels)
     OldPix = ipix
-    searchpix = np.isin(OldPix, Occultedpixels, invert=True)
+    searchpix = np.isin(OldPix, np.asarray(Occultedpixels, dtype=np.int64), invert=True)
     newpix = OldPix[searchpix]
 
     # Find common pixels
@@ -2552,9 +2566,9 @@ def PGalinFoV_Space_NObs(
         i += 1
 
     # WE CAN GET THE LIST OF PIXELS AVAILABLE AT ALL TIMES --> here we are getting them for all the percentageMOC region... we can only get then for first value if we want
-    Occultedpixels = [item for sublist in Occultedpixels for item in sublist]
+    Occultedpixels = _flatten_pixel_lists(Occultedpixels)
     OldPix = ipix
-    searchpix = np.isin(OldPix, Occultedpixels, invert=True)
+    searchpix = np.isin(OldPix, np.asarray(Occultedpixels, dtype=np.int64), invert=True)
     newpix = OldPix[searchpix]
 
     # CONVERTING newpix to angles on the coordinate grid
@@ -2565,15 +2579,18 @@ def PGalinFoV_Space_NObs(
         ra=first_values1["PIXRA"], dec=first_values1["PIXDEC"], unit="deg"
     )
 
-    matching_rows = []
-    for coord in pixradec:
-        sep = first_values_coords.separation(coord)
-        matches = np.where(sep < 1e-2 * u.deg)[0]  # adjust tolerance as needed
+    # Grid positions within the tolerance of a visible pixel, in the order of
+    # the pixels (adjust tolerance as needed)
+    matches, _ = pairs_closer_than(
+        first_values_coords.ra.deg,
+        first_values_coords.dec.deg,
+        pixradec.ra.deg,
+        pixradec.dec.deg,
+        1e-2,
+    )
 
-        matching_rows.extend(first_values1[matches])
-
-    if matching_rows:
-        first_values = Table(rows=matching_rows, names=first_values1.colnames)
+    if len(matches) > 0:
+        first_values = first_values1[matches]
     else:
         logger.info("No coordinates matched within the tolerance.")
         first_values = Table(names=first_values1.colnames)
