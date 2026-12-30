@@ -343,8 +343,8 @@ def OccultationCut(
     Mask in the pixels that are occulted by Earth, Sun and Moon
     """
     minProbcut = obspar.minProbcut
-    sun_sep = (obspar.sunDown,)
-    moon_sep = (obspar.moonDown,)
+    sun_sep = obspar.sunDown
+    moon_sep = obspar.moonDown
     earth_sep = obspar.EarthDown
 
     pixlist = []
