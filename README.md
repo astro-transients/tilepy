@@ -130,7 +130,7 @@ Package including functions to perform GW follow-up scheduling and simulations i
           - reducedNside: nside of the low-resolution skymap used as a grid to speed up the computation
           - HRnside: nside of the high-resolution skymap used to compute the covered probability
           - mangrove: flag to use the mangrove method of weighting by the mass of the host galaxy
-          - countPrevious: when True, subtract previous pointings from the run budget. Multi-site campaigns charge named pointings to their site and unlabelled pointings to all sites. All sites share the already covered sky.
+          - countPrevious: when True, subtract previous pointings from the run budget. Multi-site campaigns charge named pointings to their site and unlabelled pointings to all sites; a pointing named for an observatory that is not in the campaign is charged to none. A single observatory and the grid charge every previous pointing, whatever its name. All sites share the already covered sky.
           - countSubtractedPointingsOutside: False if you do not want to take into account pointings outside of the current percentageMOC area when subtracting pointings, True if you want to subtract them anyway
           - locCut: maximal area in deg² of the percentageMOC region; no schedule is computed for larger regions (default 99999)
           - algorithm: `2D` to always use the 2D strategy, `3D` to use the galaxy catalogue when possible (distance information in the map, event closer than distCut, not close to the Galactic plane)

@@ -112,7 +112,11 @@ def test_valid_start_between_minute_samples(inputs, tmp_path):
     valid = request + dt.timedelta(seconds=70)
     assert Tools.CheckWindow(valid, obs)
     first = NextWindowTools.NextObservationWindow(request, obs)
-    assert first and first <= valid
+    # The first second at which an observation can start, not the request
+    assert first == dt.datetime(2024, 7, 5, 23, 59, 41, tzinfo=dt.UTC)
+    assert request < first <= valid
+    assert Tools.CheckWindow(first, obs)
+    assert not Tools.CheckWindow(first - dt.timedelta(seconds=1), obs)
 
 
 @pytest.mark.parametrize("multi", [False, True])
@@ -322,30 +326,27 @@ def test_gaussian_width_must_be_finite_and_positive(sigma):
         GaussianMapReader(gaussian_parameters(sigma=sigma))
 
 
-def test_infinite_image_value_is_rejected_or_cleaned(tmp_path):
+def test_infinite_image_value_is_left_out(tmp_path):
     image = localisation_image()
     image[4, 4] = np.inf
     path = tmp_path / "locprob.fits"
     fits.HDUList(
         [fits.PrimaryHDU(), fits.ImageHDU(image, header=image_header())]
     ).writeto(path)
-    try:
-        sky = LocProbMapReader(image_parameters(str(path))).getMap("prob")
-    except ValueError:
-        return
+    sky = LocProbMapReader(image_parameters(str(path))).getMap("prob")
     assert np.isfinite(sky.data).all()
+    # The converted image is a probability per steradian
+    assert sky.data.sum() * hp.nside2pixarea(sky.nside) == pytest.approx(1.0)
 
 
-def test_unseen_pixel_is_excluded_or_rejected(inputs, tmp_path):
+def test_unseen_pixel_is_left_out(inputs, tmp_path):
     prob = np.full(hp.nside2npix(16), 1.0 / (hp.nside2npix(16) - 1))
     prob[2] = hp.UNSEEN
     path = tmp_path / "missing.fits"
     hp.write_map(str(path), prob, column_names=["PROB"], dtype=float)
     obs = sc.make_obspar(inputs.config(), path, tmp_path)
-    try:
-        result = sc._skymap(obs).getMap("prob", 16)
-    except ValueError:
-        return
+    result = sc._skymap(obs).getMap("prob", 16)
+    assert result[2] == 0
     assert result.sum() == pytest.approx(1.0)
 
 

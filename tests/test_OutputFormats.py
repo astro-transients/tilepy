@@ -113,6 +113,43 @@ def test_ranking_files_follow_the_time_resolution(
     assert alerter["Duration"][0] == duration
 
 
+def test_ranking_files_keep_their_columns(inputs, tmp_path):
+    # The columns of the three files as they were before the schedule
+    # carried the duration of each run
+    obs, sky, table, _ = cut_by_a_veto(inputs, tmp_path, None)
+    path = tmp_path / "schedule.txt"
+    ascii.write(table, path, fast_writer=False)
+    RankingTimes_2D(
+        obs, sky.getMap("prob", obs.HRnside), sky.is_nested, str(tmp_path), str(path)
+    )
+    columns = {
+        "Complete": [
+            "Pointing",
+            "Time",
+            "RA[deg]",
+            "DEC[deg]",
+            "Pgw",
+            "Pgal",
+            "Observation window",
+            "RA(HH:MM:SS) Dec (DD:MM:SS)",
+            "PriorityGal",
+            "PriorityGW",
+        ],
+        "forShifters": [
+            "Pointing",
+            "Time",
+            "RA[deg]",
+            "DEC[deg]",
+            "Observation window",
+            "Priority",
+        ],
+        "forAlerter": ["Target", "Id", "RA[deg]", "DEC[deg]", "Time", "Duration"],
+    }
+    for name, expected in columns.items():
+        ranked = ascii.read(tmp_path / f"RankingObservationTimes_{name}.txt")
+        assert ranked.colnames == expected, name
+
+
 def test_pointing_file_times(tmp_path):
     path = tmp_path / "schedule.txt"
     path.write_text(

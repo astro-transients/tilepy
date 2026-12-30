@@ -2,7 +2,10 @@
 
 from types import SimpleNamespace
 
+import healpy as hp
+import numpy as np
 import pytest
+import synthetic_cases as sc
 
 from tilepy.include.PointingTools import previous_fields
 
@@ -66,3 +69,31 @@ def test_other_separators_are_reported(tmp_path, separator):
 def test_empty_file_and_header_only(tmp_path):
     assert fields(tmp_path, "") == []
     assert fields(tmp_path, HEADER) == []
+
+
+def test_grid_3d_previous_field_has_the_shape_of_the_field_of_view(tmp_path):
+    # A square field of the previous pointing leaves the galaxies between
+    # the square and its circumscribed circle: tiles are placed there
+    inputs = sc.Inputs(tmp_path)
+    radius = 6.0
+    cfg = inputs.config(**sc.GRID, algorithm="3D", minProbcut=0.002, numberSides=4)
+    obs = sc.make_obspar(cfg, inputs.map3d, tmp_path, inputs.galaxies)
+    sky = sc._skymap(obs)
+
+    def tiles(previous):
+        return sc.GetBestTiles3D(
+            sky, "TEST", previous, str(inputs.galaxies), [obs], str(tmp_path)
+        )
+
+    best = tiles(None)[0]
+    previous = tmp_path / "previous.txt"
+    previous.write_text(
+        "Time[UTC] RA[deg] DEC[deg] PGW Round ObsName Duration FoV\n"
+        f'"2024-06-16 02:27:00" {best["RA[deg]"]} {best["DEC[deg]"]} 0.1 1 GRID 15 '
+        f"{radius}\n"
+    )
+    table = tiles(str(previous))
+    centre = hp.ang2vec(best["RA[deg]"], best["DEC[deg]"], lonlat=True)
+    new = hp.ang2vec(table["RA[deg]"], table["DEC[deg]"], lonlat=True)
+    distance = np.degrees(np.arccos(np.clip(new @ centre, -1, 1)))
+    assert radius * np.cos(np.pi / 4) < distance.min() < radius

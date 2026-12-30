@@ -547,6 +547,17 @@ def PGinFOV(ra, dec, prob, is_nested, radius, nside):
     return P_GW
 
 
+def _without_duration(table):
+    """
+    The table as it is written to the complete and the shifters file.
+
+    The duration of each run is needed for the altitude plot and for the
+    alerter file, which has always had this column. The two other files keep
+    the columns they had before the schedule carried durations.
+    """
+    return table[[name for name in table.colnames if name != "Duration"]]
+
+
 def Sortingby(galPointing, name, exposure):
     gggalPointing = galPointing[np.flipud(np.argsort(galPointing["Pgal"]))]
     prioritygal = list(range(len(galPointing["Pgal"])))
@@ -569,7 +580,7 @@ def Sortingby(galPointing, name, exposure):
     # print(gwgalPointing)
     outfilename = f"{name}/RankingObservationTimes_Complete.txt"
     ascii.write(
-        gwgalPointing[np.argsort(gwgalPointing["Pointing"])],
+        _without_duration(gwgalPointing[np.argsort(gwgalPointing["Pointing"])]),
         outfilename,
         overwrite=True,
     )
@@ -581,7 +592,7 @@ def Sortingby(galPointing, name, exposure):
     gwgalPointing.remove_column("RA(HH:MM:SS) Dec (DD:MM:SS)")
     outfilename = f"{name}/RankingObservationTimes_forShifters.txt"
     ascii.write(
-        gwgalPointing[np.argsort(gwgalPointing["Pointing"])],
+        _without_duration(gwgalPointing[np.argsort(gwgalPointing["Pointing"])]),
         outfilename,
         overwrite=True,
     )
@@ -894,10 +905,23 @@ def distance(entry1, entry2):
 
 
 # Ranking function
+def _space_pointings(file_path):
+    """
+    Read the fields of a space schedule for the rankings.
+
+    The rankings order the fields by probability and slewing distance, not by
+    time. The exposure the scheduler assigned to each field (``Time[UTC]``,
+    ``Duration``) belongs to the order of the schedule and would contradict
+    the ranked order, so the rankings keep the columns they always had.
+    """
+    data = pd.read_csv(file_path, sep=r"\s+")
+    return data.drop(columns=["Time[UTC]", "Duration"], errors="ignore")
+
+
 def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
     # Read the data from the pointing file
     file_path = f"{PointingFile}"
-    data = pd.read_csv(file_path, sep=r"\s+")
+    data = _space_pointings(file_path)
 
     # Sort by PGW in descending order
     try:
@@ -948,7 +972,7 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
     logger.info(f"Ranked file saved to {output_file}")
 
     # Read pre- and post-optimization data
-    pre_df = pd.read_csv(file_path, sep=r"\s+")
+    pre_df = _space_pointings(file_path)
     # For probability coloring (before optimization)
     prob_column = "PGW" if "PGW" in pre_df.columns else "PGal"
     norm_prob = Normalize(
@@ -1058,7 +1082,7 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
 def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
     # Convert to DataFrame for easier handling
     file_path = f"{PointingFile}"
-    data = pd.read_csv(file_path, sep=r"\s+")
+    data = _space_pointings(file_path)
     df = pd.DataFrame(data)
 
     # Extract RA and DEC for clustering

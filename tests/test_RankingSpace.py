@@ -157,6 +157,47 @@ def test_ranking_space_clustering(tmp_path, pointing_file):
     assert ranked["Cluster"].nunique() == 2
 
 
+def test_rankings_of_a_timed_schedule_keep_their_columns(tmp_path):
+    # The space scheduler gives every field an exposure. The rankings order
+    # the fields differently, so they do not repeat these times
+    table = Table(
+        {
+            "ObsName": ["SAT"] * 4,
+            "RA[deg]": [240.0, 240.4, 243.0, 239.6],
+            "DEC[deg]": [20.0, 20.3, 22.0, 19.7],
+            "PGW": [0.05, 0.09, 0.03, 0.07],
+            "Time[UTC]": [f"2024-06-16 02:{minute}:00" for minute in (27, 28, 29, 30)],
+            "Duration": [1.0] * 4,
+        }
+    )
+    path = tmp_path / "SuggestedPointings_GWOptimisation_SAT.txt"
+    ascii.write(table, path, overwrite=True, fast_writer=False)
+
+    Ranking_Space(str(tmp_path), str(path), Obspar(), 0.9, 0.2, None)
+    Ranking_Space_AI(str(tmp_path), str(path), Obspar(), None)
+
+    ranked = pd.read_csv(tmp_path / "RankingObservations_Space.txt", sep="\t")
+    assert list(ranked.columns) == [
+        "ObsName",
+        "RA[deg]",
+        "DEC[deg]",
+        "PGW",
+        "distance_norm",
+        "pgw_norm",
+        "score",
+    ]
+    assert list(ranked["RA[deg]"]) == [240.4, 240.0, 239.6, 243.0]
+    clustered = pd.read_csv(tmp_path / "RankingObservations_AI_Space.txt", sep="\t")
+    assert list(clustered.columns) == [
+        "ObsName",
+        "RA[deg]",
+        "DEC[deg]",
+        "PGW",
+        "Cluster",
+        "Rank",
+    ]
+
+
 def test_ranking_space_plots(tmp_path, pointing_file, saved_figures):
     path, table = pointing_file
 
