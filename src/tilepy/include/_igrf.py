@@ -17,7 +17,7 @@
 #
 
 """
-Coefficients of the International Geomagnetic Reference Field (IGRF).
+Strength of the geomagnetic field from the IGRF coefficients.
 
 Used to find the passages of a satellite through the South Atlantic Anomaly,
 the region where the field is weakest at a given altitude.
@@ -34,11 +34,17 @@ __all__ = [
     "IGRFModel",
     "coefficients_at",
     "decimal_year",
+    "field_strength",
     "load_model",
 ]
 
 logger = logging.getLogger(__name__)
 
+#: Reference radius of the IGRF, in km
+REFERENCE_RADIUS = 6371.2
+# WGS84 ellipsoid: semi-major axis in km and square of the eccentricity
+_WGS84_A = 6378.137
+_WGS84_E2 = 6.69437999014e-3
 # The secular variation of a model is a prediction for five years
 _VALIDITY = 5.0
 
@@ -154,3 +160,84 @@ def coefficients_at(model, time=None):
         model.g[i] + weight * (model.g[i + 1] - model.g[i]),
         model.h[i] + weight * (model.h[i + 1] - model.h[i]),
     )
+
+
+def _geocentric(lat_deg, alt_km):
+    """Geocentric radius (km) and colatitude (rad) of a geodetic position."""
+    lat = np.radians(lat_deg)
+    sin_lat, cos_lat = np.sin(lat), np.cos(lat)
+    prime_vertical = _WGS84_A / np.sqrt(1.0 - _WGS84_E2 * sin_lat**2)
+    equatorial = (prime_vertical + alt_km) * cos_lat
+    polar = (prime_vertical * (1.0 - _WGS84_E2) + alt_km) * sin_lat
+    radius = np.hypot(equatorial, polar)
+    return radius, np.arccos(np.clip(polar / radius, -1.0, 1.0))
+
+
+def field_strength(lat_deg, lon_deg, alt_km, g, h, degree=None):
+    """
+    Strength of the geomagnetic field.
+
+    Parameters
+    ----------
+    lat_deg, lon_deg : float or numpy.ndarray
+        Geodetic latitude and longitude in degrees.
+    alt_km : float or numpy.ndarray
+        Height above the WGS84 ellipsoid in km.
+    g, h : numpy.ndarray
+        Coefficients from `coefficients_at`.
+    degree : int, optional
+        Largest degree of the expansion used; all of them by default. Degree
+        1 is a dipole at the centre of the Earth, which has no South Atlantic
+        Anomaly.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Field strength in nT.
+    """
+    lat_deg, lon_deg, alt_km = np.broadcast_arrays(
+        np.asarray(lat_deg, dtype=float),
+        np.asarray(lon_deg, dtype=float),
+        np.asarray(alt_km, dtype=float),
+    )
+    degree = g.shape[0] - 1 if degree is None else min(degree, g.shape[0] - 1)
+    radius, colat = _geocentric(lat_deg, alt_km)
+    phi = np.radians(lon_deg)
+    cos_t = np.cos(colat)
+    sin_t = np.maximum(np.sin(colat), 1e-10)  # the poles
+
+    # Schmidt semi-normalised associated Legendre functions and their
+    # derivatives with respect to the colatitude, by recurrence
+    shape = (degree + 1, degree + 1, *colat.shape)
+    P, dP = np.zeros(shape), np.zeros(shape)
+    P[0, 0] = 1.0
+    for n in range(1, degree + 1):
+        factor = 1.0 if n == 1 else np.sqrt(1.0 - 0.5 / n)
+        P[n, n] = factor * sin_t * P[n - 1, n - 1]
+        dP[n, n] = factor * (sin_t * dP[n - 1, n - 1] + cos_t * P[n - 1, n - 1])
+        for m in range(n):
+            norm = np.sqrt(n * n - m * m)
+            P[n, m] = (2 * n - 1) * cos_t * P[n - 1, m] / norm
+            dP[n, m] = (2 * n - 1) * (cos_t * dP[n - 1, m] - sin_t * P[n - 1, m]) / norm
+            if n >= 2 and m <= n - 2:
+                previous = np.sqrt((n - 1) ** 2 - m * m) / norm
+                P[n, m] -= previous * P[n - 2, m]
+                dP[n, m] -= previous * dP[n - 2, m]
+
+    # B = -grad V, in the radial, southward and eastward directions
+    b_r = np.zeros(colat.shape)
+    b_theta = np.zeros(colat.shape)
+    b_phi = np.zeros(colat.shape)
+    ratio = REFERENCE_RADIUS / radius
+    for n in range(1, degree + 1):
+        scale = ratio ** (n + 2)
+        for m in range(n + 1):
+            cos_m, sin_m = np.cos(m * phi), np.sin(m * phi)
+            along = g[n, m] * cos_m + h[n, m] * sin_m
+            b_r += (n + 1) * scale * along * P[n, m]
+            b_theta -= scale * along * dP[n, m]
+            if m:
+                across = g[n, m] * sin_m - h[n, m] * cos_m
+                b_phi += scale * m * across * P[n, m] / sin_t
+    strength = np.sqrt(b_r**2 + b_theta**2 + b_phi**2)
+    return strength if strength.ndim else float(strength)

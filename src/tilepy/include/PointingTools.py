@@ -435,6 +435,10 @@ class Tools:
         Whether the geomagnetic field at the position of the satellite is
         weaker than ``threshold_nT``.
 
+        The field is the complete IGRF. At 500 km it is below 21000 nT over
+        South America and the South Atlantic, where a satellite at low
+        inclination spends 8% of its time.
+
         Parameters
         ----------
         satellite : skyfield.sgp4lib.EarthSatellite
@@ -456,12 +460,14 @@ class Tools:
         lon = subpoint.longitude.degrees
         alt_km = subpoint.elevation.km
 
-        coeffs = load_igrf_coeffs(
-            Path(datasetDir) / (igrfcoeffs or "igrf13coeffs.txt"),
-            current_time.utc_datetime(),
+        # All the degrees of the IGRF: its first degree alone, a dipole at the
+        # centre of the Earth (get_dipole_field), is weakest in a band around
+        # the geomagnetic equator and has no South Atlantic Anomaly
+        model = _igrf.load_model(
+            str(Path(datasetDir) / (igrfcoeffs or "igrf13coeffs.txt"))
         )
-
-        B_total = get_dipole_field(lat, lon, alt_km, coeffs)
+        g, h = _igrf.coefficients_at(model, current_time.utc_datetime())
+        B_total = _igrf.field_strength(lat, lon, alt_km, g, h)
 
         logger.debug(
             f"[{satellite.name}] lat: {lat:.2f}, lon: {lon:.2f}, alt: {alt_km:.2f} km, "

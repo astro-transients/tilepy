@@ -10,6 +10,7 @@ import datetime
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 import synthetic_cases as sc
 
@@ -125,3 +126,106 @@ def test_saa_flag_reads_the_given_coefficient_file(satellite, tmp_path):
     assert not Tools.is_in_saa_opt(satellite, time, 15000, tmp_path, "igrf13coeffs.txt")
     assert Tools.is_in_saa_opt(satellite, time, 15000, tmp_path, "weak.txt")
     assert Tools.is_in_saa_opt(satellite, time, 15000, "unused", str(weak))
+
+
+# ---------------------------------------------------------------------------
+# Complete field
+# ---------------------------------------------------------------------------
+
+# (longitude, latitude, height in km, date) and the field strength in nT from
+# an independent implementation of the IGRF (ppigrf 2.2.0). On a grid of 612
+# points at 0 and 500 km the two agree to better than 0.001 nT.
+REFERENCE = [
+    ((0.0, 0.0, 0.0, datetime.datetime(2015, 1, 1)), 31862.12),
+    ((-55.0, -26.0, 0.0, datetime.datetime(2015, 1, 1)), 22410.00),
+    ((-45.0, -20.0, 550.0, datetime.datetime(2015, 1, 1)), 18542.73),
+    ((137.0, -65.0, 0.0, datetime.datetime(2015, 1, 1)), 66682.74),
+    ((100.0, 60.0, 550.0, datetime.datetime(2010, 1, 1)), 46922.87),
+    ((-17.5, 28.75, 2.2, datetime.datetime(2012, 7, 2)), 38710.71),
+]
+
+
+@pytest.fixture(scope="module")
+def model():
+    return _igrf.load_model(str(IGRF13))
+
+
+@pytest.mark.parametrize(("where", "expected"), REFERENCE)
+def test_field_strength_agrees_with_the_reference(model, where, expected):
+    lon, lat, height, date = where
+    g, h = _igrf.coefficients_at(model, date)
+
+    assert _igrf.field_strength(lat, lon, height, g, h) == pytest.approx(
+        expected, abs=0.01
+    )
+
+
+def test_first_degree_is_a_dipole_at_the_centre_of_the_earth(model):
+    g, h = _igrf.coefficients_at(model, 2020.0)
+    rng = np.random.default_rng(6)
+    lat = np.degrees(np.arcsin(rng.uniform(-1, 1, 50)))
+    lon = rng.uniform(-180, 180, 50)
+    height = rng.uniform(0, 1000, 50)
+
+    strength = _igrf.field_strength(lat, lon, height, g, h, degree=1)
+
+    # B = B0 (a / r)^3 sqrt(1 + 3 cos^2), with the angle to the dipole axis
+    radius, colat = _igrf._geocentric(lat, height)
+    moment = np.array([g[1, 1], h[1, 1], g[1, 0]])
+    position = np.array(
+        [
+            np.sin(colat) * np.cos(np.radians(lon)),
+            np.sin(colat) * np.sin(np.radians(lon)),
+            np.cos(colat),
+        ]
+    )
+    cosine = moment @ position / np.linalg.norm(moment)
+    expected = (
+        np.linalg.norm(moment)
+        * (_igrf.REFERENCE_RADIUS / radius) ** 3
+        * np.sqrt(1 + 3 * cosine**2)
+    )
+    np.testing.assert_allclose(strength, expected, rtol=1e-12)
+    # A scalar position gives a float
+    assert _igrf.field_strength(10.0, 20.0, 500.0, g, h, degree=1) == pytest.approx(
+        _igrf.field_strength(np.array([10.0]), 20.0, 500.0, g, h, degree=1)[0]
+    )
+
+
+def test_the_field_is_weakest_over_the_south_atlantic(model):
+    g, h = _igrf.coefficients_at(model, datetime.datetime(2024, 6, 16))
+    lon, lat = np.meshgrid(np.arange(-180.0, 180.0, 2.0), np.arange(-60.0, 61.0, 2.0))
+
+    complete = _igrf.field_strength(lat, lon, 500.0, g, h)
+    dipole = _igrf.field_strength(lat, lon, 500.0, g, h, degree=1)
+
+    weakest = np.unravel_index(np.argmin(complete), complete.shape)
+    assert -75 < lon[weakest] < -30 and -35 < lat[weakest] < -10
+    assert 17000 < complete.min() < 19000
+    # Below 21000 nT: a region of South America and the South Atlantic
+    region = complete < 21000
+    assert lon[region].min() > -100 and lon[region].max() < 20
+    assert lat[region].max() < 5
+    # The dipole is nowhere that weak, and weakest all around the Earth
+    assert dipole.min() > 23000
+    band = dipole < 1.05 * dipole.min()
+    assert len(np.unique(lon[band])) == lon.shape[1]
+
+
+def test_saa_flag_is_set_over_the_south_atlantic_only(satellite):
+    start = datetime.datetime(2024, 6, 16)
+    flagged, longitudes, latitudes = [], [], []
+    for minute in range(0, 1440, 2):
+        time = GetSatelliteTime(satellite, start + datetime.timedelta(minutes=minute))
+        subpoint = satellite.at(time).subpoint()
+        flagged.append(Tools.is_in_saa_opt(satellite, time, 21000, IGRF13.parent))
+        longitudes.append(subpoint.longitude.degrees)
+        latitudes.append(subpoint.latitude.degrees)
+    flagged = np.array(flagged)
+    longitudes, latitudes = np.array(longitudes), np.array(latitudes)
+
+    # About 8% of the time on this orbit, all of it between the Pacific
+    # coast of South America and the west coast of Africa, south of the equator
+    assert 0.04 < flagged.mean() < 0.12
+    assert longitudes[flagged].min() > -100 and longitudes[flagged].max() < -10
+    assert latitudes[flagged].max() < 2
