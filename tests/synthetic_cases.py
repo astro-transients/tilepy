@@ -43,7 +43,7 @@ GREY_TIME = datetime.datetime(2024, 6, 14, 22, 30, 0)
 # and east of it at SITE-B
 NOBS_TIME = datetime.datetime(2024, 7, 6, 0, 0, 0)
 # The source is not occulted by the Earth for the satellite during 30 minutes
-SPACE_TIME = datetime.datetime(2024, 6, 16, 2, 50, 0)
+SPACE_TIME = datetime.datetime(2024, 6, 16, 2, 27, 0)
 
 SITE_A = {"name": "SITE-A", "lat": 28.75, "lon": -17.5, "height": 2200}
 SITE_B = {"name": "SITE-B", "lat": -24.68, "lon": -70.32, "height": 2150}

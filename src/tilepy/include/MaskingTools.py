@@ -32,7 +32,7 @@ import healpy as hp
 import matplotlib.pyplot as plt
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_body
+from astropy.coordinates import SkyCoord, get_body
 from astropy.table import Table
 from astropy.time import Time
 from numpy import ma
@@ -269,23 +269,19 @@ def GetEarthOccultedPix(
     satellitePosition,
     satelliteLocation,
 ):
-    # for equatorial frame
-
+    # The centre of the Earth is seen from the satellite in the direction
+    # opposite to the geocentric position of the satellite. That position is
+    # given along the axes of the ICRS, so the angles of the opposite vector
+    # are a right ascension and a declination. (They were taken for an azimuth
+    # and an altitude at the satellite, which put the Earth some 90 deg away
+    # from the nadir.) ``time`` and ``satelliteLocation`` are not needed.
     distance_to_satellite = np.linalg.norm(satellitePosition)
-    earth_altitude = np.arcsin(
-        -satellitePosition[2] / distance_to_satellite
-    )  # Altitude in radians
-    earth_azimuth = np.arctan2(
-        -satellitePosition[1], -satellitePosition[0]
-    )  # Azimuth in radians
+    earth_dec = np.arcsin(-satellitePosition[2] / distance_to_satellite)
+    earth_ra = np.arctan2(-satellitePosition[1], -satellitePosition[0])
 
     angle_of_occlusion = np.arcsin(earth_radius / distance_to_satellite)
 
-    altaz_frame = AltAz(obstime=time, location=satelliteLocation)
-    earthCoord = SkyCoord(
-        earth_azimuth * u.rad, earth_altitude * u.rad, frame=altaz_frame
-    )
-    earthCoord_equatorial = earthCoord.transform_to("icrs")
+    earthCoord_equatorial = SkyCoord(earth_ra * u.rad, earth_dec * u.rad, frame="icrs")
 
     earth_phipix = np.deg2rad(earthCoord_equatorial.ra.deg)
     earth_thetapix = 0.5 * np.pi - np.deg2rad(earthCoord_equatorial.dec.deg)
@@ -299,11 +295,48 @@ def GetEarthOccultedPix(
     return earth_occulted_pix, earthCoord_equatorial
 
 
-def GetMoonOccultedPix(nside, is_nested, moon_sep, time):
-    time = Time(time)
-    # for equatorial frame
-    MoonCoord_equatorial = get_body("moon", time, location=EarthLocation(0, 0, 0))
-    MoonCoord_equatorial = MoonCoord_equatorial.transform_to("icrs")
+def _direction_of_body(name, time, satellitePosition=None):
+    """
+    Direction in which the Sun or the Moon is seen, along the axes of the ICRS.
+
+    Parameters
+    ----------
+    name : str
+        "sun" or "moon".
+    time : datetime.datetime or astropy.time.Time
+        Time of the observation.
+    satellitePosition : array-like, optional
+        Geocentric position of the observer in km, along the axes of the ICRS
+        (as given by `GetSatellitePositions`). Without it the body is seen
+        from the centre of the Earth, which moves the Moon by up to 1 deg for
+        a satellite in low Earth orbit.
+
+    Returns
+    -------
+    astropy.coordinates.SkyCoord
+        The direction, without distance.
+    """
+    # Geocentric position. Its angles are those seen from the Earth; the
+    # position must not be transformed to the ICRS, whose origin is the
+    # barycentre of the solar system: from there the Moon is seen opposite to
+    # the Sun, and the Sun anywhere.
+    body = get_body(name, Time(time))
+    xyz = body.cartesian.xyz.to_value(u.km)
+    if satellitePosition is not None:
+        xyz = xyz - np.asarray(satellitePosition, dtype=float)
+    return SkyCoord(
+        np.arctan2(xyz[1], xyz[0]) * u.rad,
+        np.arcsin(xyz[2] / np.linalg.norm(xyz)) * u.rad,
+        frame="icrs",
+    )
+
+
+def GetMoonOccultedPix(nside, is_nested, moon_sep, time, satellitePosition=None):
+    """
+    Pixels within ``moon_sep`` degrees of the Moon, and the direction of the
+    Moon, seen from ``satellitePosition`` (see `_direction_of_body`).
+    """
+    MoonCoord_equatorial = _direction_of_body("moon", time, satellitePosition)
     phipix_moon = np.deg2rad(MoonCoord_equatorial.ra.deg)
     thetapix_moon = 0.5 * np.pi - np.deg2rad(MoonCoord_equatorial.dec.deg)
     moon_xyzpix = hp.ang2vec(thetapix_moon, phipix_moon)
@@ -313,11 +346,12 @@ def GetMoonOccultedPix(nside, is_nested, moon_sep, time):
     return moon_occulted_pix, MoonCoord_equatorial
 
 
-def GetSunOccultedPix(nside, is_nested, sun_sep, time):
-    time = Time(time)
-    # for equatorial frame
-    SunCoord_equatorial = get_body("sun", time, location=EarthLocation(0, 0, 0))
-    SunCoord_equatorial = SunCoord_equatorial.transform_to("icrs")
+def GetSunOccultedPix(nside, is_nested, sun_sep, time, satellitePosition=None):
+    """
+    Pixels within ``sun_sep`` degrees of the Sun, and the direction of the
+    Sun, seen from ``satellitePosition`` (see `_direction_of_body`).
+    """
+    SunCoord_equatorial = _direction_of_body("sun", time, satellitePosition)
     phipix_sun = np.deg2rad(SunCoord_equatorial.ra.deg)
     thetapix_sun = 0.5 * np.pi - np.deg2rad(SunCoord_equatorial.dec.deg)
     sun_xyzpix = hp.ang2vec(thetapix_sun, phipix_sun)
@@ -356,10 +390,14 @@ def OccultationCut(
     )
     mpixels.extend(mEarth)
 
-    mSun, _posSun = GetSunOccultedPix(nside, is_nested, sun_sep, time)
+    mSun, _posSun = GetSunOccultedPix(
+        nside, is_nested, sun_sep, time, satellitePosition
+    )
     mpixels.extend(mSun)
 
-    mMoon, _poSMoon = GetMoonOccultedPix(nside, is_nested, moon_sep, time)
+    mMoon, _poSMoon = GetMoonOccultedPix(
+        nside, is_nested, moon_sep, time, satellitePosition
+    )
     mpixels.extend(mMoon)
 
     pixlist.extend(mpixels)

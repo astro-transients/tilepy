@@ -2135,10 +2135,136 @@
   "n_grid": 30,
   "pointings": [
    {
+    "DEC[deg]": 20.10550978791599,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03491605093366274,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 19.788049410669572,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.034833949693134685,
+    "RA[deg]": 239.76562499999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03473743197860145,
+    "RA[deg]": 240.82031249999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03472666014144685,
+    "RA[deg]": 241.52343749999994
+   },
+   {
+    "DEC[deg]": 19.47122063449069,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03470995841153183,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 20.423615363810953,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03469536219448481,
+    "RA[deg]": 240.46875
+   },
+   {
+    "DEC[deg]": 19.47122063449069,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03459702163758495,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 20.423615363810953,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03455773596973213,
+    "RA[deg]": 241.17187499999997
+   },
+   {
+    "DEC[deg]": 21.061817601649295,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03454492685962665,
+    "RA[deg]": 241.875
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.034487399302418204,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03439917849983059,
+    "RA[deg]": 238.0078125
+   },
+   {
+    "DEC[deg]": 21.381942579838878,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03423678905563951,
+    "RA[deg]": 242.22656249999997
+   },
+   {
+    "DEC[deg]": 20.742379954487134,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03411387515769221,
+    "RA[deg]": 242.22656249999997
+   },
+   {
+    "DEC[deg]": 21.061817601649295,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03405484264615857,
+    "RA[deg]": 242.57812499999997
+   },
+   {
+    "DEC[deg]": 18.52439107386577,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.033948244854390394,
+    "RA[deg]": 237.65624999999994
+   },
+   {
+    "DEC[deg]": 21.381942579838878,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.033881610321859434,
+    "RA[deg]": 242.9296875
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03386294400000013,
+    "RA[deg]": 237.30468749999997
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03384726407955655,
+    "RA[deg]": 237.65624999999994
+   },
+   {
+    "DEC[deg]": 18.209956864283,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.0336125616761461,
+    "RA[deg]": 237.30468749999997
+   },
+   {
     "DEC[deg]": 21.702769403954846,
     "ObsName": "SYNTHSAT",
     "PGW": 0.03359290829325445,
     "RA[deg]": 243.28125
+   },
+   {
+    "DEC[deg]": 18.52439107386577,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.0335332841661355,
+    "RA[deg]": 236.95312499999997
+   },
+   {
+    "DEC[deg]": 18.209956864283,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03330285011284097,
+    "RA[deg]": 236.6015625
    },
    {
     "DEC[deg]": 22.02431283704216,
@@ -2147,10 +2273,28 @@
     "RA[deg]": 243.63281249999997
    },
    {
+    "DEC[deg]": 21.061817601649295,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.033005319584411594,
+    "RA[deg]": 243.28125
+   },
+   {
+    "DEC[deg]": 17.896089316234637,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03292540495770677,
+    "RA[deg]": 236.25
+   },
+   {
     "DEC[deg]": 21.702769403954846,
     "ObsName": "SYNTHSAT",
     "PGW": 0.03282027866890698,
     "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 18.839404547275464,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.0326973955002612,
+    "RA[deg]": 236.6015625
    },
    {
     "DEC[deg]": 22.02431283704216,
@@ -2163,6 +2307,12 @@
     "ObsName": "SYNTHSAT",
     "PGW": 0.03255373707726377,
     "RA[deg]": 243.984375
+   },
+   {
+    "DEC[deg]": 17.582776008425398,
+    "ObsName": "SYNTHSAT",
+    "PGW": 0.03234857742056496,
+    "RA[deg]": 235.89843749999997
    }
   ],
   "saa": [
@@ -2170,38 +2320,170 @@
    false,
    false,
    false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
    true,
    true,
    true,
-   true,
-   true,
-   true,
-   true,
-   true,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false
+   true
   ]
  },
  "space_3d": {
   "n_grid": 30,
   "pointings": [
+   {
+    "DEC[deg]": 15.094787099543193,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.03309300733865255,
+    "RA[deg]": 233.78906249999994
+   },
+   {
+    "DEC[deg]": 15.094787099543193,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.029605482656686277,
+    "RA[deg]": 233.08593749999997
+   },
+   {
+    "DEC[deg]": 16.02410030815585,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.03574099361815731,
+    "RA[deg]": 234.140625
+   },
+   {
+    "DEC[deg]": 15.40409369872547,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.023424782367901926,
+    "RA[deg]": 232.734375
+   },
+   {
+    "DEC[deg]": 15.71386104800821,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.024898084747096066,
+    "RA[deg]": 233.08593749999997
+   },
+   {
+    "DEC[deg]": 16.02410030815585,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.027357436123453864,
+    "RA[deg]": 233.43749999999997
+   },
+   {
+    "DEC[deg]": 16.334822780685986,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.025052875123571086,
+    "RA[deg]": 235.1953125
+   },
+   {
+    "DEC[deg]": 17.5827760084254,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.027873935060587836,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 17.5827760084254,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.03495897593534316,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 18.209956864283004,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.036589019159283497,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 17.896089316234637,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.027970040711350903,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 18.524391073865775,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.04353879450590091,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 18.839404547275457,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.053943387056393836,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 19.471220634490685,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.06293400523264335,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 19.78804941066957,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.04322859660861119,
+    "RA[deg]": 239.76562499999997
+   },
+   {
+    "DEC[deg]": 19.78804941066957,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.028224528925639838,
+    "RA[deg]": 240.46875
+   },
+   {
+    "DEC[deg]": 20.105509787916,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.034927420417077526,
+    "RA[deg]": 240.1171875
+   },
+   {
+    "DEC[deg]": 18.839404547275457,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.02921866578491738,
+    "RA[deg]": 238.0078125
+   },
+   {
+    "DEC[deg]": 19.15501007356373,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.039022571242843335,
+    "RA[deg]": 238.35937499999997
+   },
+   {
+    "DEC[deg]": 19.471220634490685,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.05276763404684188,
+    "RA[deg]": 238.71093749999997
+   },
+   {
+    "DEC[deg]": 20.105509787916,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.04795889451281753,
+    "RA[deg]": 239.4140625
+   },
+   {
+    "DEC[deg]": 20.42361536381095,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.035610528259609454,
+    "RA[deg]": 239.0625
+   },
    {
     "DEC[deg]": 22.34658789836113,
     "ObsName": "SYNTHSAT",
@@ -2213,6 +2495,12 @@
     "ObsName": "SYNTHSAT",
     "PGal": 0.028735360677393053,
     "RA[deg]": 242.9296875
+   },
+   {
+    "DEC[deg]": 22.993394314297802,
+    "ObsName": "SYNTHSAT",
+    "PGal": 0.027354446034874146,
+    "RA[deg]": 241.875
    },
    {
     "DEC[deg]": 22.34658789836113,
@@ -2250,33 +2538,33 @@
    false,
    false,
    false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
    true,
    true,
    true,
-   true,
-   true,
-   true,
-   true,
-   true,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false,
-   false
+   true
   ]
  }
 }
