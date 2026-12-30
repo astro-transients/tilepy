@@ -205,15 +205,29 @@ def test_observatory_without_night_is_left_out(obspars):
     assert len(starts) == 0
 
 
+def test_one_flag_per_observatory_that_takes_part(obspars):
+    """The schedulers index SameNight like the observatories that take part."""
+    polar, baja, site_a = obspars("POLAR"), obspars("BAJA"), obspars("SITE-A")
+
+    _, same_night, active, _ = ObservationStartperObs(
+        [polar, baja, site_a], utc(NEW_MOON)
+    )
+
+    assert [obspar.obs_name for obspar in active] == ["SITE-A", "BAJA"]
+    assert same_night.tolist() == [True, True]
+
+    _, same_night, active, _ = ObservationStartperObs([polar], utc(NEW_MOON))
+    assert len(active) == 0
+    assert same_night.tolist() == []
+
+
 # ---------------------------------------------------------------------------
 # The schedulers
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
-@pytest.mark.parametrize("order", [("SITE-A", "BAJA"), ("BAJA", "SITE-A")])
-def test_observatory_in_daytime_is_scheduled_at_dusk(inputs, tmp_path, is3D, order):
-    """BAJA used to be dropped and, when listed first, SITE-A with it."""
+def schedule(inputs, tmp_path, is3D, order):
+    """Times of the pointings of each site, for three runs per site."""
     common = {"algorithm": "3D", "minProbcut": 0.01} if is3D else {}
     obspars = [
         sc.make_obspar(
@@ -242,7 +256,7 @@ def test_observatory_in_daytime_is_scheduled_at_dusk(inputs, tmp_path, is3D, ord
             skymap, "SYNTH2D", obspars[0].obsTime, None, obspars, str(tmp_path)
         )
 
-    times = {
+    return {
         site: [
             str(time)
             for time, name in zip(pointings["Time[UTC]"], pointings["ObsName"])
@@ -250,6 +264,14 @@ def test_observatory_in_daytime_is_scheduled_at_dusk(inputs, tmp_path, is3D, ord
         ]
         for site in order
     }
+
+
+@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
+@pytest.mark.parametrize("order", [("SITE-A", "BAJA"), ("BAJA", "SITE-A")])
+def test_observatory_in_daytime_is_scheduled_at_dusk(inputs, tmp_path, is3D, order):
+    """BAJA used to be dropped and, when listed first, SITE-A with it."""
+    times = schedule(inputs, tmp_path, is3D, order)
+
     assert times["SITE-A"] == [
         "2024-07-06 02:30:00",
         "2024-07-06 02:45:00",
@@ -259,4 +281,23 @@ def test_observatory_in_daytime_is_scheduled_at_dusk(inputs, tmp_path, is3D, ord
         "2024-07-06 04:26:21",
         "2024-07-06 04:41:21",
         "2024-07-06 04:56:21",
+    ]
+
+
+@pytest.mark.parametrize("is3D", [False, True], ids=["2D", "3D"])
+@pytest.mark.parametrize("order", [("POLAR", "SITE-A"), ("SITE-A", "POLAR")])
+def test_observatory_without_night_does_not_block_the_others(
+    inputs, tmp_path, is3D, order
+):
+    """
+    With POLAR listed first, SITE-A used to be read with the flag of POLAR and
+    was never scheduled.
+    """
+    times = schedule(inputs, tmp_path, is3D, order)
+
+    assert times["POLAR"] == []
+    assert times["SITE-A"] == [
+        "2024-07-06 02:30:00",
+        "2024-07-06 02:45:00",
+        "2024-07-06 03:00:00",
     ]

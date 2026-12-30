@@ -1008,7 +1008,8 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
     obs_time : datetime
         The desired start time, with the UTC timezone.
     SameNight : numpy.ndarray of bool
-        An array indicating whether each observatory is available for observation on the same night.
+        One flag per observatory of ``NewActiveObs``, set to True: the schedulers
+        clear it when the night of the observatory is over.
     NewActiveObs : numpy.ndarray of ObservationParameters
         The observatories that are available to observe, sorted by their first observation time.
     NewActiveObsStart : numpy.ndarray of datetime
@@ -1026,9 +1027,8 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
     # Finding the start time for each observatory and checking if it's now
     ActiveObsStart = []
     ActiveObs = []
-    SameNight = np.full(len(obsparameters), False, dtype=bool)
 
-    for j, obspar in enumerate(obsparameters):
+    for obspar in obsparameters:
         if obspar.base == "space":
             start = obs_time
         elif obspar.useGreytime:
@@ -1053,7 +1053,9 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
             continue
         ActiveObsStart.append(start)
         ActiveObs.append(obspar)
-        SameNight[j] = True
+
+    # The schedulers loop over the active observatories only
+    SameNight = np.full(len(ActiveObs), True, dtype=bool)
 
     # Sorting observatories according to their first observation time available
     ind = np.argsort(ActiveObsStart, kind="stable")
