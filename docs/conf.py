@@ -3,10 +3,6 @@
 #
 # Inspired by Sphinx_Astropy, Sphinx, m4opt.
 
-# FIXME: ImportError: numpy.core.multiarray failed to import
-# Une a numpy<2 for 'healpy==1.16.2',
-# SO we need to fix it in the pyprojet.toml
-
 import os
 import re
 import sys

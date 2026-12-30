@@ -40,7 +40,6 @@ from astropy import units as u
 from astropy.coordinates import AltAz, Angle, EarthLocation, SkyCoord, get_body
 from astropy.table import Table
 from astropy.time import Time
-from gdpyc import DustMap
 from ligo.skymap.postprocess import find_greedy_credible_levels
 from pytz import timezone
 from skyfield import almanac
@@ -405,6 +404,9 @@ class Tools:
         """
         Return the galactic extinction at the given coordinates.
         """
+
+        # Imported here: nothing else in tilepy needs the dust maps
+        from gdpyc import DustMap
 
         # Extinction = DustMap.ebv(coords)
         extinction = DustMap.extinction(coords, dustmap="SFD", filters="SDSS_r")

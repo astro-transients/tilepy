@@ -14,10 +14,7 @@ resolution-markers = [
 ]
 
 [manifest]
-overrides = [
-    { name = "healpy", specifier = ">=1.17.3,<2" },
-    { name = "setuptools", specifier = ">=64,<71" },
-]
+overrides = [{ name = "healpy", specifier = ">=1.17.3,<2" }]
 
 [[package]]
 name = "accessible-pygments"
@@ -1188,7 +1185,7 @@ wheels = [
 
 [[package]]
 name = "gdpyc"
-version = "1.1"
+version = "1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "astropy" },
@@ -1196,9 +1193,9 @@ dependencies = [
     { name = "numpy" },
     { name = "regions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/f3/29d3c19962373cb9df602b1635ef046302db6199c6327549a63b46409124/gdpyc-1.1.tar.gz", hash = "sha256:4f1d34c2c31b1477517acda00aed93211f7178b1a8a01fe62fc807041deffb38", size = 1304749, upload-time = "2020-05-31T12:38:46.778Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6d/11/f82aecc860b9215985ea7d2cc30d9f732505477eafa0dde5dafe96e190c0/gdpyc-1.2.tar.gz", hash = "sha256:a588ab6496ad78bd7dde2d66da30d3f2053f5e28ba36401f394493e8dcd9f4c1", size = 1305688, upload-time = "2026-07-21T13:49:09.873Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/51/33b91bf6519d752f24d897424479bee97735a86114555b62e3841bc03f6f/gdpyc-1.1-py3-none-any.whl", hash = "sha256:7d716ca9a51d57171f5f9893bee89cfbaba67c8b4b05044e788acf0e1353940d", size = 1301916, upload-time = "2020-05-31T12:38:42.836Z" },
+    { url = "https://files.pythonhosted.org/packages/00/bd/b66e9ad54c1816b5306ce794092c9852db4e23cd15ee734ceb8dcdb27acb/gdpyc-1.2-py3-none-any.whl", hash = "sha256:0bf13ce9a16cb1cf904ece46817542394fea690a5856a816a514513cebfe793e", size = 1302082, upload-time = "2026-07-21T13:49:06.633Z" },
 ]
 
 [[package]]
@@ -4343,7 +4340,6 @@ dependencies = [
     { name = "fastparquet" },
     { name = "gdpyc" },
     { name = "healpy" },
-    { name = "ipython" },
     { name = "ligo-skymap" },
     { name = "matplotlib" },
     { name = "mhealpy" },
@@ -4354,7 +4350,6 @@ dependencies = [
     { name = "pytz" },
     { name = "scikit-learn" },
     { name = "scipy" },
-    { name = "setuptools" },
     { name = "skyfield" },
     { name = "tables" },
 ]
@@ -4387,8 +4382,6 @@ docs = [
     { name = "ipykernel" },
     { name = "nbsphinx" },
     { name = "nbsphinx-link" },
-    { name = "numpy" },
-    { name = "setuptools" },
     { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "sphinx", version = "9.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sphinx-astropy", extra = ["confv2"] },
@@ -4418,10 +4411,9 @@ requires-dist = [
     { name = "ephem" },
     { name = "fastparquet" },
     { name = "flake8", marker = "extra == 'dev'", specifier = ">=7.1.2" },
-    { name = "gdpyc" },
+    { name = "gdpyc", specifier = ">=1.2" },
     { name = "healpy", specifier = ">=1.17.3,<2" },
     { name = "ipykernel", marker = "extra == 'docs'" },
-    { name = "ipython", specifier = "<9" },
     { name = "ligo-skymap", specifier = ">=2.4.0" },
     { name = "matplotlib" },
     { name = "mhealpy", specifier = ">=0.3.0,<0.4" },
@@ -4430,7 +4422,6 @@ requires-dist = [
     { name = "nbsphinx", marker = "extra == 'docs'" },
     { name = "nbsphinx-link", marker = "extra == 'docs'" },
     { name = "numpy" },
-    { name = "numpy", marker = "extra == 'docs'", specifier = "<2" },
     { name = "pandas" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.1.0" },
     { name = "pytest", marker = "extra == 'tests'", specifier = ">=7.0" },
@@ -4441,8 +4432,6 @@ requires-dist = [
     { name = "requests", marker = "extra == 'tests'" },
     { name = "scikit-learn", specifier = ">=1.6.1" },
     { name = "scipy" },
-    { name = "setuptools", specifier = ">=64,<71" },
-    { name = "setuptools", marker = "extra == 'docs'", specifier = ">=64,<71" },
     { name = "setuptools-scm", extras = ["toml"], marker = "extra == 'dev'" },
     { name = "skyfield" },
     { name = "skyfield-data", marker = "extra == 'offline'" },
