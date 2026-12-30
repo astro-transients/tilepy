@@ -165,9 +165,15 @@ class MapReader(ABC):
         """
         Download the map from a url
 
-        Attempts to download the file from the provided URL. If the download fails,
-        the function will retry up to `download_max_nb_try` times, waiting
-        `time_wait_retry` seconds between each attempt.
+        The file is written to the working directory, under the last part of
+        the URL. When the server answers that the map is not there (an HTTP
+        error: the alert can be sent before the map is published), the
+        download is attempted again, up to `download_max_nb_try` times in
+        total, waiting `time_wait_retry` seconds between two attempts. Any
+        other failure ends the download at once.
+
+        A file of the same name left by a previous download is replaced when
+        the download succeeds, and used as it is when it fails.
 
         Parameters
         ----------
@@ -181,6 +187,11 @@ class MapReader(ABC):
         filename : str
             Path to the downloaded file.
 
+        Raises
+        ------
+        OSError
+            If the map could not be downloaded and no previous file exists.
+
         """
 
         download_max_nb_try = max(download_max_nb_try, 1)
@@ -192,32 +203,46 @@ class MapReader(ABC):
         if file_exist:
             logger.warning("The file exists, it will be re-downloaded")
 
-        for i in range(download_max_nb_try):
-            if "png" in self.url:  # Change Fermi-GBM url(if png) to fit format
-                self.url = self.url.replace("png", "fit")
+        if "png" in self.url:  # Change Fermi-GBM url(if png) to fit format
+            self.url = self.url.replace("png", "fit")
+
+        # The map is received in another file and renamed once complete: an
+        # interrupted download leaves no truncated map behind and does not
+        # damage the file of a previous download
+        partial_filename = filename + ".part"
+        failure = None
+        for nb_try in range(1, download_max_nb_try + 1):
             try:
-                urlretrieve(self.url, filename)
-                break
+                urlretrieve(self.url, partial_filename)
+                os.replace(partial_filename, filename)
+                return filename
 
-            except HTTPError:
-                if i == (download_max_nb_try - 1):
-                    logger.error("Issue to download map from url")
+            except HTTPError as error:
+                failure = error
+                if nb_try < download_max_nb_try:
+                    logger.info(
+                        f"Map not available, waiting for {time_wait_retry}s before a new attempt"
+                    )
+                    time.sleep(time_wait_retry)
 
-                logger.info(
-                    f"Map not available, waiting for {time_wait_retry}s before a new attempt"
-                )
-                time.sleep(time_wait_retry)
-
-            except Exception:
-                if i == (download_max_nb_try - 1):
-                    logger.error("Issue to download map from url")
-
-                traceback.print_exc()
+            except Exception as error:  # noqa: BLE001
+                failure = error
                 if not file_exist:
-                    raise
-                else:
-                    logger.warning("The existing file will be used")
+                    break
 
+            finally:
+                if os.path.isfile(partial_filename):
+                    os.remove(partial_filename)
+
+        message = (
+            f"Could not download the map from {self.url} "
+            f"({nb_try} attempt{'s' if nb_try > 1 else ''}): {failure}"
+        )
+        if not file_exist:
+            raise OSError(message) from failure
+
+        logger.error(message)
+        logger.warning("The existing file will be used")
         return filename
 
 
