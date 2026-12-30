@@ -472,5 +472,6 @@ def test_single_grid_config_reaches_grid_scheduler(inputs, tmp_path):
         / "GetBestTiles2D"
         / "SuggestedPointings_GWOptimisation.txt"
     )
-    assert "Time[UTC]" not in table.colnames
-    assert 0 < table["PGW_added"].sum() <= 1
+    # The grid schedule keeps the columns it always had
+    assert table.colnames == ["RA[deg]", "DEC[deg]", "PGW"]
+    assert len(table) > 0

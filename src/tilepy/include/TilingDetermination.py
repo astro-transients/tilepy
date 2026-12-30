@@ -91,6 +91,10 @@ logger = logging.getLogger(__name__)
 GALAXY_STRATEGIES = ("integrated", "targeted")
 
 
+# How every schedule writes a time: UTC, to the second
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
 def _check_strategy(obspar):
     """The 3D schedulers need to know how galaxies are turned into pointings."""
     if obspar.strategy not in GALAXY_STRATEGIES:
@@ -275,7 +279,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
                         RAarray.append(float(f"{float(TC.ra.deg):3.4f}"))
                         DECarray.append(float(f"{float(TC.dec.deg):3.4f}"))
                         ObservationTimearray.append(
-                            ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
+                            ObservationTime.strftime(TIME_FORMAT)
                         )
                         ObsName.append(obspar.obs_name)
                         Duration.append(duration)
@@ -286,9 +290,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
                     P_GWarray.append(float(f"{float(P_GW):1.4f}"))
                     RAarray.append(float(f"{float(TC.ra.deg):3.4f}"))
                     DECarray.append(float(f"{float(TC.dec.deg):3.4f}"))
-                    ObservationTimearray.append(
-                        ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                    )
+                    ObservationTimearray.append(ObservationTime.strftime(TIME_FORMAT))
                     ObsName.append(obspar.obs_name)
                     Duration.append(duration)
                     Fov_obs.append(obspar.FOV)
@@ -707,7 +709,7 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         schedule.observe(
             ObservationTime,
             obspar,
-            ObservationTime.strftime("%Y-%m-%d %H:%M:%S"),
+            ObservationTime.strftime(TIME_FORMAT),
             duration,
         )
         report(
@@ -1127,7 +1129,7 @@ def PGalinFoV_NObs(
         label = (
             _to_the_second(time)
             if obspar.strategy == "integrated"
-            else time.strftime("%Y-%m-%d %H:%M:%S")
+            else time.strftime(TIME_FORMAT)
         )
         if schedule.observe(time, obspar, label, duration):
             remaining[obspar] -= 1
@@ -1319,7 +1321,7 @@ def _assign_space_slots(
             best = options[0]  # grid is already in priority order
             used[best] = True
             chosen.append(best)
-            starts.append(times[i].isoformat())
+            starts.append(_to_the_second(times[i]).strftime(TIME_FORMAT))
             durations.append((times[i + 1] - times[i]).total_seconds() / 60)
     fields = grid[np.asarray(chosen, dtype=int)]
     score = "PGal" if gal_file is not None else "PGW"
@@ -1349,11 +1351,18 @@ def _assign_space_slots(
 
 
 def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
-    """Select tiles by new probability. PGW includes overlap, PGW_added excludes it."""
+    """
+    Select tiles by the probability they add to the tiles already selected.
+
+    ``PGW`` is the probability in the whole field, overlap with other tiles
+    included, as before. The added probability of each tile is the ``PIXGAIN``
+    column of the grid table (``first_values1`` of the space schedulers); it
+    is not written to the schedule.
+    """
     grid = _grid(skymap, obsparameters[0], PointingFile, dirName)
     return Table(
-        [grid["PIXRA"], grid["PIXDEC"], grid["PIXFOVPROB"], grid["PIXGAIN"]],
-        names=["RA[deg]", "DEC[deg]", "PGW", "PGW_added"],
+        [grid["PIXRA"], grid["PIXDEC"], grid["PIXFOVPROB"]],
+        names=["RA[deg]", "DEC[deg]", "PGW"],
     )
 
 
