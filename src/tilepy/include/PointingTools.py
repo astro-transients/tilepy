@@ -2762,14 +2762,6 @@ class NextWindowTools:
         return NextWindowTools._NextWindow(Tools.IsGreyness, time, obspar)
 
     @classmethod
-    def EndObservationWindow(cls, time, obsSite):
-        time = Tools.NextSunrise(time, obsSite)
-        # Check if the night ends before due to the moon.
-        if Tools.IsDarkness(time, obsSite) is False:
-            time = Tools.PreviousMoonset(time, obsSite)
-        return time
-
-    @classmethod
     def AddRunDuration_to_StartingTime(cls, obspar):
         previousTime = np.genfromtxt(
             obspar.pointingsFile, usecols=(0), skip_header=1, unpack=True, dtype="str"
