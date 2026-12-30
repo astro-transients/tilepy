@@ -1601,6 +1601,63 @@ def PGalinFoV_NObs(
                                     couter_per_obs[j] += 1
                                     Duration.append(obspar.duration)
                                     Fov_obs.append(obspar.FOV)
+                                else:
+                                    p_gal, p_gw, tGals_aux, alreadysumipixarray1 = (
+                                        ComputeProbPGALIntegrateFoV(
+                                            prob,
+                                            skymap.is_nested,
+                                            ObservationTime,
+                                            obspar.location,
+                                            finalGals,
+                                            False,
+                                            visiGals,
+                                            tGals_aux,
+                                            sum_dP_dV,
+                                            alreadysumipixarray1,
+                                            nside,
+                                            minz,
+                                            obspar,
+                                            counter,
+                                            nameEvent,
+                                            dirName,
+                                            obspar.doPlot,
+                                        )
+                                    )
+                                    RAarray.append(
+                                        float(
+                                            "{:3.4f}".format(
+                                                float(finalGals["RAJ2000"][0])
+                                            )
+                                        )
+                                    )
+                                    DECarray.append(
+                                        float(
+                                            "{:3.4f}".format(
+                                                float(finalGals["DEJ2000"][0])
+                                            )
+                                        )
+                                    )
+                                    Round.append(1)
+                                    P_GALarray.append(float(f"{p_gal:1.4f}"))
+                                    P_GWarray.append(float(f"{p_gw:1.4f}"))
+                                    ObservationTime = str(ObservationTime).split(".")[0]
+                                    try:
+                                        ObservationTime = datetime.datetime.strptime(
+                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
+                                        )
+                                    except Exception:  # noqa: BLE001
+                                        ObservationTime = str(ObservationTime).split(
+                                            "+"
+                                        )[0]
+                                        ObservationTime = datetime.datetime.strptime(
+                                            ObservationTime, "%Y-%m-%d %H:%M:%S"
+                                        )
+                                    ObservationTimearray.append(ObservationTime)
+                                    ObsName.append(obspar.obs_name)
+                                    counter = counter + 1
+                                    couter_per_obs[j] += 1
+                                    Duration.append(obspar.duration)
+                                    Fov_obs.append(obspar.FOV)
 
                             else:
                                 # print("\n=================================")

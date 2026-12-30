@@ -196,6 +196,31 @@ def test_schedule_points_at_catalogue_galaxies(
         assert set(pointings["Round"]) == {1}
 
 
+@pytest.mark.parametrize("strategy", ["integrated", "targeted"])
+@pytest.mark.parametrize(
+    "scheduler",
+    [run_pgalinfov, run_pgalinfov_nobs],
+    ids=["PGalinFoV", "PGalinFoV_NObs"],
+)
+def test_second_round_falls_back_to_round_one(
+    tmp_path, input_files, scheduler, strategy
+):
+    # See GALAXIES. PGalinFoV_NObs with the integrated strategy left the
+    # fourth time slot unused: it had no round 1 to fall back to
+    pointings = scheduler(tmp_path, input_files, strategy, True)
+
+    central = 240.4121 if strategy == "integrated" else 240.1235
+    assert list(pointings["Round"]) == [1, 2, 2, 1]
+    assert [str(time) for time in pointings["Time[UTC]"]] == [
+        "2024-06-16 02:30:00",
+        "2024-06-16 03:00:00",
+        "2024-06-16 03:30:00",
+        "2024-06-16 04:00:00",
+    ]
+    assert list(pointings["RA[deg]"]) == [central, central, 240.0543, 240.0543]
+    assert list(pointings["Pgal"]) == [0.9554, 0.9554, 0.0446, 0.0446]
+
+
 # ---------------------------------------------------------------------------
 # Optional user-defined constraints (issue #147)
 # ---------------------------------------------------------------------------
