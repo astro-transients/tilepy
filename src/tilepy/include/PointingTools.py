@@ -20,6 +20,7 @@
 ##################################################################################################
 
 
+import csv
 import datetime
 import functools
 import logging
@@ -177,7 +178,7 @@ class Tools:
     # _SUN_BLOCK seconds counted from _EPOCH (see _SunIsUp)
     _SUN_STEP = 600
     _SUN_BLOCK = 21600
-    _EPOCH = datetime.datetime(1970, 1, 1)
+    _EPOCH = datetime.datetime(1970, 1, 1)  # noqa: DTZ001 (naive UTC samples)
 
     @classmethod
     def _SunIsUp(cls, obsTime, obspar):
@@ -505,6 +506,8 @@ class Tools:
         igrfcoeffs : str, optional
             Name of the IGRF coefficient file, ``igrf13coeffs.txt`` by default.
         """
+        if threshold_nT == 0:
+            return False
         geocentric = satellite.at(current_time)
         subpoint = geocentric.subpoint()
 
@@ -831,7 +834,11 @@ class Observer:
         self.timescale_converter = load.timescale()
 
     def get_time_window(
-        self, start_time, nb_observation_night, excluded_time_windows=None
+        self,
+        start_time,
+        nb_observation_night,
+        excluded_time_windows=None,
+        with_duration=False,
     ):
         """
         Calculate the time window for observations.
@@ -842,6 +849,8 @@ class Observer:
             Earliest time to start observations. If no timezone is provided, UTC is assumed.
         nb_observation_night : int
             Number of observation nights.
+        with_duration : bool, optional
+            Return (start, actual minutes) for each run, including shortened runs.
         excluded_time_windows : list, optional
             Time windows without observations, as ``[start, stop]`` pairs
             (see ``veto_time_interval``).
@@ -877,7 +886,7 @@ class Observer:
             )
         else:
             valid_time_interval = valid_time_interval_sun_moon
-        return self.compute_run_start_time(valid_time_interval)
+        return self.compute_run_start_time(valid_time_interval, with_duration)
 
     @staticmethod
     def _as_utc_datetime(time):
@@ -998,7 +1007,7 @@ class Observer:
 
         return intersection_time_intervals
 
-    def compute_run_start_time(self, valid_time_range):
+    def compute_run_start_time(self, valid_time_range, with_duration=False):
         """
         Compute the start times for each run within a valid time range.
 
@@ -1006,6 +1015,8 @@ class Observer:
         ----------
         valid_time_range : list
             The valid time range.
+        with_duration : bool, optional
+            Include the actual duration of each exposure in minutes.
 
         Returns
         -------
@@ -1014,20 +1025,19 @@ class Observer:
 
         """
 
-        run_start_time = []
-        for i in range(len(valid_time_range)):
-            observation_time_available = valid_time_range[i][1] - valid_time_range[i][0]
-            nb_observation_run = int(
-                np.rint(observation_time_available // self.run_duration)
-            )
-            remaining_observation_time = observation_time_available % self.run_duration
-            if remaining_observation_time > self.minimal_run_duration:
-                nb_observation_run += 1
-            run_start_time += list(
-                valid_time_range[i][0]
-                + np.arange(nb_observation_run) * self.run_duration
-            )
-        return run_start_time
+        if self.run_duration <= datetime.timedelta(0):
+            raise ValueError("Observation duration must be positive")
+        runs = []
+        for start, stop in valid_time_range:
+            while start < stop:
+                length = min(stop - start, self.run_duration)
+                if length < self.run_duration and length < self.minimal_run_duration:
+                    break
+                runs.append(
+                    (start, length.total_seconds() / 60) if with_duration else start
+                )
+                start += length
+        return runs
 
     def get_sun_constraint_time_interval(
         self, start_time, stop_time, nb_observation_night
@@ -1360,7 +1370,7 @@ def get_lvk_uniq_maps(sky_map, Order, map_names="all"):
     return maps
 
 
-def NightDarkObservation(time, obspar):
+def NightDarkObservation(time, obspar, with_duration=False):
     """Function that searches for an array of observation times that fulfilled darkness condition and window"""
 
     obs = Observer(
@@ -1381,10 +1391,11 @@ def NightDarkObservation(time, obspar):
         start_time=time,
         nb_observation_night=obspar.maxNights,
         excluded_time_windows=excluded_time_windows,
+        with_duration=with_duration,
     )
 
 
-def NightDarkObservationwithGreyTime(time, obspar):
+def NightDarkObservationwithGreyTime(time, obspar, with_duration=False):
     """Function that searches for an array of observation times that fulfilled darkness condition and window"""
     obs = Observer(
         longitude=obspar.lon.to_value(u.deg),
@@ -1404,6 +1415,7 @@ def NightDarkObservationwithGreyTime(time, obspar):
         start_time=time,
         nb_observation_night=obspar.maxNights,
         excluded_time_windows=excluded_time_windows,
+        with_duration=with_duration,
     )
 
 
@@ -1773,6 +1785,43 @@ def PointingOverlapsRegion(coord, regionPix, nside, FOV, is_nested):
     return bool(np.isin(ipix_fov, regionPix).any())
 
 
+def previous_fields(filename, obspar, region, nside, is_nested, counts=None):
+    """Read accepted fields once, retaining the site and FoV of each exposure."""
+    seen = set()
+    with open(filename, encoding="utf-8") as stream:
+        rows = csv.reader(stream, delimiter=" ", skipinitialspace=True)
+        header = next(rows, [])
+        for row in rows:
+            if not row or row[0].startswith("#"):
+                continue
+            # Also accept older unquoted date/time pairs.
+            if len(row) > 1 and ":" in row[1] and ":" not in row[0]:
+                row = [row[0] + " " + row[1], *row[2:]]
+            fields = dict(zip(header, row))
+            if "RA[deg]" in fields and "DEC[deg]" in fields:
+                ra, dec = fields["RA[deg]"], fields["DEC[deg]"]
+            else:
+                ra, dec = row[1:3] if ":" in row[0] else row[2:4]
+            if "h" in ra:
+                coord = co.SkyCoord(ra if " " in ra else ra + " " + dec, frame="icrs")
+            else:
+                coord = co.SkyCoord(float(ra), float(dec), unit="deg")
+            site = fields.get("ObsName")
+            radius = float(fields.get("FoV", obspar.FOV))
+            key = (site, coord.ra.deg, coord.dec.deg, radius)
+            if key in seen:
+                continue
+            seen.add(key)
+            if (
+                not obspar.countSubtractedPointingsOutside
+                and not PointingOverlapsRegion(coord, region, nside, radius, is_nested)
+            ):
+                continue
+            if counts is not None:
+                counts[site] += 1
+            yield coord, radius
+
+
 def SubtractPointings2D(
     tpointingFile,
     prob,
@@ -1783,6 +1832,7 @@ def SubtractPointings2D(
     regionPix,
     nside=None,
     HRnside=None,
+    counts=None,
 ):
     """
     Mark the pixels covered by the pointings of ``tpointingFile`` as observed.
@@ -1794,48 +1844,12 @@ def SubtractPointings2D(
     """
     nside = obspar.reducedNside if nside is None else nside
     HRnside = obspar.HRnside if HRnside is None else HRnside
-    radius = obspar.FOV
-
-    logger.info(f"Subtracting pointings from {tpointingFile}")
-    ra, dec = np.genfromtxt(
-        tpointingFile,
-        usecols=(2, 3),
-        dtype="str",
-        skip_header=1,
-        delimiter=" ",
-        unpack=True,
-    )  # ra, dec in degrees
-
-    pointings_subtracted = 0
-
-    ra = np.atleast_1d(ra)
-    dec = np.atleast_1d(dec)
-
-    # only selecting unique pairs of ra-dec
-    # otherwise, if one applies np.unique directly to ra
-    # and dec, one may end up with different lengths
-    # because it may happen that there are pointings e.g.
-    # with the same ra but different dec
-    ra_dec_stacked = np.vstack((ra, dec)).T
-    _, idx = np.unique(ra_dec_stacked, axis=0, return_index=True)
-
-    ra = ra[np.sort(idx)]
-    dec = dec[np.sort(idx)]
-
-    coordinates = TransformRADec(ra, dec)
     P_GW = []
-    for i, _ in enumerate(ra):
-        if not obspar.countSubtractedPointingsOutside and not PointingOverlapsRegion(
-            coordinates[i], regionPix, nside, radius, is_nested
-        ):
-            logger.info(
-                f"Not subtracting RA: {float(ra[i]):.4f} Dec: {float(dec[i]):.4f} as its FoV does not overlap the {obspar.percentageMOC * 100}% area"
-            )
-            P_GW.append(0.0)
-            continue
-        pointings_subtracted += 1
-        t = 0.5 * np.pi - coordinates[i].dec.rad
-        p = coordinates[i].ra.rad
+    for coord, radius in previous_fields(
+        tpointingFile, obspar, regionPix, nside, is_nested, counts
+    ):
+        t = 0.5 * np.pi - coord.dec.rad
+        p = coord.ra.rad
         # Get the pixels for the ipix_disc (low res)
         xyz = hp.ang2vec(t, p)
         ipix_disc = hp.query_disc(nside, xyz, np.deg2rad(radius), nest=is_nested)
@@ -1843,14 +1857,11 @@ def SubtractPointings2D(
         mark_covered(pixlist, ipix_disc)
         P_GW.append(prob[effectiveipix_disc].sum())
 
-        logger.info(
-            f"Subtracting coordinates ra: {float(ra[i]):.4f}, dec: {float(dec[i]):.4f}, Pgw: {P_GW[i]:.6f} vs {prob[ipix_disc].sum():.6f}"
-        )
         # Save the ipixels in HR
         ipix_discHR = hp.query_disc(HRnside, xyz, np.deg2rad(radius), nest=is_nested)
         mark_covered(pixlistHR, uncovered(pixlistHR, ipix_discHR))
 
-    return pixlist, pixlistHR, np.sum(P_GW), pointings_subtracted
+    return pixlist, pixlistHR, np.sum(P_GW), len(P_GW)
 
 
 def TransformRADec(vra, vdec):
@@ -1980,42 +1991,57 @@ def LoadGalaxies_SteMgal(tgalFile):
     return tcat
 
 
-def FilterGalaxies(catalog, MinimumProbCutForCatalogue):
-    """
-    Filters galaxies to only keep the highest probabilities ones
-    """
-    # nanmax: like the builtin max, a galaxy without a probability does not
-    # decide the cut
-    min_prob_cut = catalog["dp_dV"] > MinimumProbCutForCatalogue * np.nanmax(
-        catalog["dp_dV"]
-    )
-    Gals = catalog[min_prob_cut]
-    # return array with list of Galaxies passing cuts, ordered by p-value
+def valid_galaxies(catalog):
+    """Exclude missing or negative weights before filtering or normalizing."""
+    weights = np.asarray(catalog["dp_dV"])
+    valid = np.isfinite(weights) & (weights >= 0)
+    if not valid.all():
+        logger.warning(
+            "Ignoring %d galaxies with invalid weights", np.count_nonzero(~valid)
+        )
+        return catalog[valid]
+    return catalog
 
-    tGals = Gals[np.flipud(np.argsort(Gals["dp_dV"]))]
-    # ascii.write(tGals, '/Users/hashkar/Desktop/GWfollowup/GW-Followup/tGals_noM.txt', names = ['RAJ2000','DEJ2000','Dist','Bmag','dp_dV'],overwrite=True)
-    return tGals
+
+def FilterGalaxies(catalog, MinimumProbCutForCatalogue):
+    """Keep weights above the relative cut in descending order."""
+    catalog = valid_galaxies(catalog)
+    weights = np.asarray(catalog["dp_dV"])
+    selected = catalog[weights > MinimumProbCutForCatalogue * weights.max(initial=0)]
+    return selected[np.argsort(selected["dp_dV"])[::-1]]
 
 
 def MangroveGalaxiesProbabilities(catalog):
-    """
-    Computes new probabilities for each galaxy based on the Mangrove method
-    """
-
-    beta = 1
-    alpha = 0
-    Mgal1 = catalog["SteMgal"]
-    Pgal_pos = catalog["dp_dV"]
-
-    Mgal1 = np.nan_to_num(Mgal1)
-    Mgal = 10 ** (Mgal1)
-    Pgal_pos = np.nan_to_num(Pgal_pos)
-
-    Gmass = Mgal / (np.sum(Mgal))
-    alpha = (Pgal_pos).sum() / (Pgal_pos * Gmass).sum()
-    catalog["dp_dV"] = (Pgal_pos) + (Pgal_pos * (alpha * beta * Gmass))
-
+    """Mix equal positional and mass-weighted contributions at fixed total weight."""
+    if not len(catalog):
+        return catalog
+    log_mass = np.asarray(catalog["SteMgal"], dtype=float)
+    known = np.isfinite(log_mass)
+    if not known.any():
+        return catalog
+    # Subtract the maximum before exponentiating to avoid overflow.
+    mass = np.zeros(len(catalog))
+    mass[known] = 10.0 ** (log_mass[known] - log_mass[known].max())
+    position = np.asarray(catalog["dp_dV"])
+    weighted = position * mass
+    total = weighted.sum()
+    if total > 0:
+        catalog["dp_dV"] = 0.5 * (position + (weighted / total) * position.sum())
+        catalog = catalog[np.argsort(catalog["dp_dV"])[::-1]]
     return catalog
+
+
+def prepare_galaxies(skymap, catalog, obspar):
+    """Share the same full-catalogue denominator across all 3D scheduling paths."""
+    catalog = valid_galaxies(skymap.computeGalaxyProbability(catalog))
+    total = float(catalog["dp_dV"].sum())
+    if not np.isfinite(total) or total <= 0:
+        raise ValueError("No finite positive galaxy probability in the catalogue")
+    selected = FilterGalaxies(catalog, obspar.minimumProbCutForCatalogue)
+    if obspar.mangrove:
+        selected = MangroveGalaxiesProbabilities(selected)
+    selected.meta["sum_dP_dV"] = total
+    return selected
 
 
 def ComputeProbGalTargeted(
@@ -2196,62 +2222,17 @@ def SubtractPointings(
     obspar,
     nside,
     regionPix,
+    counts=None,
 ):
-    FOV = obspar.FOV
-
-    # Read PointingsFile
-
-    logger.info(f"Subtracting pointings from {tpointingFile}")
-    (
-        rap,
-        decP,
-    ) = np.genfromtxt(
-        tpointingFile,
-        usecols=(2, 3),
-        dtype="str",
-        skip_header=1,
-        delimiter=" ",
-        unpack=True,
-    )  # ra, dec in degrees
-
-    pointings_subtracted = 0
-
-    rap = np.atleast_1d(rap)
-    decP = np.atleast_1d(decP)
-
-    # only selecting unique pairs of ra-dec
-    # otherwise, if one applies np.unique directly to ra
-    # and dec, one may end up with different lengths
-    # because it may happen that there are pointings e.g.
-    # with the same ra but different dec
-    ra_dec_stacked = np.vstack((rap, decP)).T
-    _, idx = np.unique(ra_dec_stacked, axis=0, return_index=True)
-
-    rap = rap[np.sort(idx)]
-    decP = decP[np.sort(idx)]
-
-    coordinates = TransformRADec(rap, decP)
-
-    PGW = []
-    PGAL = []
+    rap, decP = [], []
+    PGW, PGAL = [], []
     updatedGalaxies = galaxies
-
-    for _, coord in enumerate(coordinates):
-        if not obspar.countSubtractedPointingsOutside and not PointingOverlapsRegion(
-            coord, regionPix, obspar.reducedNside, FOV, is_nested
-        ):
-            logger.info(
-                f"Not subtracting RA: {coord.ra:.4f} Dec: {coord.dec:.4f} as its FoV does not overlap the {obspar.percentageMOC * 100}% area"
-            )
-            PGW.append(0.0)
-            PGAL.append(0.0)
-            continue
-
-        pointings_subtracted += 1
-
-        ral = coord.ra.deg
-        decl = coord.dec.deg
-
+    for coord, FOV in previous_fields(
+        tpointingFile, obspar, regionPix, obspar.reducedNside, is_nested, counts
+    ):
+        ral, decl = coord.ra.deg, coord.dec.deg
+        rap.append(ral)
+        decP.append(decl)
         updatedGalaxies, pgwcircle, pgalcircle, talreadysumipixarray = (
             SubtractGalaxiesCircle(
                 updatedGalaxies,
@@ -2273,13 +2254,13 @@ def SubtractPointings(
         )
 
     return (
-        rap,
-        decP,
+        np.asarray(rap),
+        np.asarray(decP),
         updatedGalaxies,
         PGW,
         PGAL,
         talreadysumipixarray,
-        pointings_subtracted,
+        len(PGW),
     )
 
 
@@ -2365,7 +2346,7 @@ def ComputePGalinFOV(prob, cat, galpix, FOV, totaldPdV, n_sides, UsePix):
         raise ValueError("Shape must be 'circle' or 'polygon'.")
 
 
-def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
+def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0, contributors=None):
     """
     Computes the integrated Pgal in FoV for a list of values using Pgal in FoV and sorts the catalog
     using that quantity as a criteria
@@ -2375,6 +2356,9 @@ def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
     also the region that ComputeProbPGALIntegrateFoV counts and subtracts for
     the chosen pointing, or n > 0 for a regular polygon.
     """
+    # A galaxy outside a centre cut can still contribute to a nearby field.
+    if contributors is None:
+        contributors = cat
     lengthSG = 100
     # Only the first galaxies of the catalogue are tried as centres
     n_centres = min(lengthSG, len(cat))
@@ -2383,13 +2367,14 @@ def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
     if n_sides == 0:
         # Same sums as ComputePGalinFOV, without building the coordinates of
         # the catalogue and a copy of the table for every centre
-        coords = co.SkyCoord(
-            cat["RAJ2000"], cat["DEJ2000"], frame="icrs", unit=(u.deg, u.deg)
-        )
-        lon, lat = coords.ra.deg, coords.dec.deg
         dp_dV_FOV[:n_centres] = (
             sums_in_circles(
-                lon, lat, cat["dp_dV"], lon[:n_centres], lat[:n_centres], FOV
+                np.asarray(contributors["RAJ2000"]),
+                np.asarray(contributors["DEJ2000"]),
+                np.asarray(contributors["dp_dV"]),
+                np.asarray(cat["RAJ2000"][:n_centres]),
+                np.asarray(cat["DEJ2000"][:n_centres]),
+                FOV,
             )
             / totaldPdV
         )
@@ -2398,7 +2383,7 @@ def ModifyCatalogue(prob, cat, FOV, totaldPdV, n_sides=0):
         for element in range(n_centres):
             dp_dV_FOV[element], _galax = ComputePGalinFOV(
                 prob,
-                cat,
+                contributors,
                 SelectedGals[element],
                 FOV,
                 totaldPdV,
@@ -2704,30 +2689,34 @@ def FillSummary(
 
 class NextWindowTools:
     @classmethod
-    def _NextWindow(cls, condition, time, obspar):
+    def _NextWindow(cls, visible, time, obspar):
         """
-        Return the first time from ``time`` at which ``condition`` is fulfilled.
-
-        The condition is ``Tools.CheckWindow`` or ``Tools.CheckWindowGrey``. The
-        24 hours that follow ``time`` are searched in steps of one minute and
-        the start of the window is then located to the second. Returns False
-        if the condition is not fulfilled within 24 hours.
+        Find the start of a visible interval, then check its duration. The
+        interval of *starts* can be much shorter than the observing window.
         """
-        if condition(time, obspar):
+        second = datetime.timedelta(seconds=1)
+        minimum = datetime.timedelta(minutes=obspar.minDuration)
+        step = min(60, max(1, int(minimum.total_seconds()))) if minimum else 60
+        was_visible = visible(time, obspar)
+        if was_visible and visible(time + minimum, obspar):
             return time
-        step = 60
-        for offset in range(step, 24 * 3600, step):
-            if condition(time + datetime.timedelta(seconds=offset), obspar):
-                # Fulfilled at ``first`` seconds from ``time`` but not at ``last``
-                last, first = offset - step, offset
+        last = 0
+        while last < 86400 - 1:
+            offset = min(last + step, 86400 - 1)
+            now_visible = visible(time + offset * second, obspar)
+            if now_visible and not was_visible:
+                first = offset
                 while first - last > 1:
                     middle = (last + first) // 2
-                    if condition(time + datetime.timedelta(seconds=middle), obspar):
+                    if visible(time + middle * second, obspar):
                         first = middle
                     else:
                         last = middle
-                return time + datetime.timedelta(seconds=first)
-        logger.info("No window is found")
+                start = time + first * second
+                if visible(start + minimum, obspar):
+                    return start
+            was_visible = now_visible
+            last = offset
         return False
 
     @classmethod
@@ -2754,7 +2743,7 @@ class NextWindowTools:
             in these 24 hours.
 
         """
-        return NextWindowTools._NextWindow(Tools.CheckWindow, time, obspar)
+        return NextWindowTools._NextWindow(Tools.IsDarkness, time, obspar)
 
     @classmethod
     def NextObservationWindowGrey(cls, time, obspar):
@@ -2763,7 +2752,7 @@ class NextWindowTools:
 
         Same as ``NextObservationWindow`` with ``Tools.CheckWindowGrey``.
         """
-        return NextWindowTools._NextWindow(Tools.CheckWindowGrey, time, obspar)
+        return NextWindowTools._NextWindow(Tools.IsGreyness, time, obspar)
 
     @classmethod
     def AddRunDuration_to_StartingTime(cls, obspar):

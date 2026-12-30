@@ -46,7 +46,7 @@ def Tiling_Observations(obsparameters):
         if len(obsparameters) == 0:
             raise ValueError("No observation parameters were given.")
 
-        if len(obsparameters) > 1:
+        if len(obsparameters) > 1 or obsparameters[0].base in ("space", "grid"):
             GetUniversalSchedule(obsparameters)
         else:
             GetSchedule(obsparameters[0])

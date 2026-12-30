@@ -7,11 +7,15 @@
 | Commits | 62, listed in [section 8](#8-commit-index); the commit that adds this file is the 63rd |
 | Date of this document | 2026-12-30 |
 
+**Follow-up to the review** — [Section 10](#10-follow-up-fixes-from-the-code-review) covers the 19 fixes, 809 passing offline tests, updated reference schedules and new medium and large measurements.
+
 This document supports the code review of the branch.
 It records what a review of `src/tilepy/include`, the command line, the tests, the packaging and the CI found, how serious each finding is, what was changed and how the change was checked.
 Findings that were *not* fixed are in [section 5](#5-findings-not-fixed-and-open-decisions).
 
 ## 1. Summary
+
+The original review below describes the draft at `b5450ef`. For the current results see [section 10](#10-follow-up-fixes-from-the-code-review).
 
 The scheduling loops repeated work that does not depend on the time step, and kept the observed pixels in Python lists.
 Removing that makes the nine benchmark cases whose schedule is unchanged 8 to 12 times faster. Three grid and space cases gain more, but their schedule changes as well, so their times do not compare like for like ([section 7](#7-measurements)).
@@ -21,7 +25,7 @@ The review also found bugs: some break tilepy on current pandas and NumPy, some 
 |---|---|---|
 | Benchmark, 12 scheduler cases, medium scale | 125.0 s | 13.1 s |
 | Benchmark, large scale | 2016.8 s | 90.7 s |
-| Tests collected | 219 | 774 (762 offline, 12 need the network) |
+| Tests collected | 219 | 774 (772 offline, 2 need the network) |
 | `src/`: 16 files | | +3060 −2567 lines |
 | `tests/`: 34 files | | +9375 lines |
 
@@ -37,13 +41,13 @@ Source paths without a directory are in `src/tilepy/include/`.
 
 ## 2. How the changes were checked
 
-| Check | Result at the head of the branch |
+| Check | Result on the original draft |
 |---|---|
 | Offline test suite, Python 3.12, NumPy 1.26.4, pandas 3.0.3, astropy 7.2.0, healpy 1.19.0 | 762 passed |
 | Same, Python 3.12, NumPy 2.6.0, pandas 3.1.2, astropy 8.0.3, healpy 1.20.1 | 762 passed |
 | Same, `uv sync --frozen --extra tests` on Python 3.13 | 762 passed |
 | Same, `uv sync --frozen --extra tests` on Python 3.11 (NumPy 2.4.6) | 762 passed |
-| Network tests (`tests/test_ObservationScheduler.py`, `tests/test_Tiling_Observations.py`) | 12 passed, see the limits below |
+| Two network cases and ten offline CLI tests (`tests/test_ObservationScheduler.py`, `tests/test_Tiling_Observations.py`) | 12 passed, see the limits below |
 | GitHub Actions on the push of `b5450ef`: `pytest tests/` on Python 3.11, 3.12 and 3.13 (NumPy 2.6.0, pandas 3.1.2, astropy 8.0.3, python-dateutil 4.0.0) | 774 passed on each |
 | Same run: notebook `examples/launcher/Tiling_Observations_Nobs.ipynb` (HESS + LST) | passed on each |
 | Reference schedules, `tests/test_SchedulerRegression.py` | unchanged when regenerated |
@@ -708,7 +712,7 @@ The commit messages hold the full measurements.
 
 ## 5. Findings not fixed and open decisions
 
-Each item gives the finding, why it was left, and a recommendation.
+These were the open findings on the original draft. OPEN-5, OPEN-7, OPEN-8 and OPEN-9 were addressed in [section 10](#10-follow-up-fixes-from-the-code-review).
 `OPEN-1` to `OPEN-5` affect results and need a decision by someone who knows the instruments.
 
 #### OPEN-1 `SAAThreshold` in the Swift example
@@ -883,7 +887,7 @@ All times are wall-clock seconds of single runs on a shared 4-core machine (Pyth
 ### 7.1 Scheduler benchmark
 
 `benchmarks/bench_schedulers.py` runs the twelve reference cases on larger synthetic inputs.
-"Before" is the source of `b8304b0`, "after" the head of the branch.
+"Before" is the source of `b8304b0`, "after" the original draft at `b5450ef`.
 The large "before" run took 34 minutes and overlapped with test runs on the same machine, so its ratios are less certain than those of the medium scale.
 
 | Scale | Localisation region (σ major × minor) | Galaxies | `maxRuns` | `reducedNside` |
@@ -1038,10 +1042,10 @@ Install the package with its test dependencies:
 pip install -e ".[tests]"
 ```
 
-Offline suite (762 tests, three to four minutes):
+Offline suite including the CLI tests
 
 ```bash
-pytest tests -q --deselect tests/test_ObservationScheduler.py --deselect tests/test_Tiling_Observations.py
+python -m pytest tests -q --deselect tests/test_ObservationScheduler.py
 ```
 
 Reference schedules, and a check that regenerating them changes nothing:
@@ -1094,4 +1098,85 @@ Command line, two observatories (the sky map and the dataset directory are yours
 
 ```bash
 python -m tilepy.scripts.Tiling_Observations -skymap S240422ed.fits -time "2024-04-08 18:00:00" -i dataset -cfg examples/config/FollowupParameters_HESS.ini examples/config/FollowupParameters_LST.ini -o out
+```
+
+## 10. Follow-up fixes from the code review
+
+These entries describe the changes after `ea01555`. The numbers correspond to the 19 findings in the independent review. Sections 1–9 record the original draft and its measurements. This section supersedes earlier descriptions where the behavior changed.
+
+### Alert input and catalogue handling
+
+| Review | Changes and checks |
+|---|---|
+| 1, 4 · MAP-1, MAP-2, OPEN-8 | Downloads use a prefix derived from the full URL to separate different events with the same basename. Each attempt writes into a private temporary directory on the destination filesystem. A complete download replaces its own destination atomically. Failure raises `OSError`, even when an older file exists. Tests simulate a stale GraceDB file, two events sharing a basename, an interrupted retry and an unrelated partial file. |
+| 18 · MAP-7, MAP-8 | Mask negative and nonfinite HEALPix probabilities, including the finite `hp.UNSEEN` sentinel, before unit conversion. Leave the distance layers alone. Reject maps without a positive pixel. Ignore nonfinite image values, require a positive finite image sum and reject nonpositive or nonfinite Gaussian widths. |
+| 5 · GAL-2, GAL-3 | Exclude invalid galaxy weights before computing both the catalogue cut and its normalization. All four 3D scheduling paths share this calculation. A wholly unusable catalogue raises a clear error. A test sets just the first distance to NaN and checks both integrated and targeted schedules. |
+| 13 · GAL-3, RANK-4 | Keep the existing equal contributions of position and mass, normalized to the retained positional weight. Re-sort the weighted catalogue, then divide by the original full-catalogue sum. If no mass contribution is available, retain the positional weights. Tests check the sum, ordering, ranking and a 20° field that used to give `Pgal = 1.5093`. |
+| 3 · RANK-4 | Ranking works on a separate table when adding probabilities to a raw catalogue. It keeps the scheduler's weights and denominator when supplied. Ranking the same raw table twice gives identical probabilities and leaves its columns intact. |
+
+### Ground observations and ranking
+
+| Review | Changes and checks |
+|---|---|
+| 2 · VIS-1, PERF-2 | Apply altitude, Moon and user cuts to field centres before shortlisting 100 for integrated scoring. Galaxies in the enlarged region still contribute to the fields. Optimize the zenith angle among eligible centres. The 30°–45° Moon test starts at 22:30 UTC on June 14, 2024, recovering 3½ hours. |
+| 6 · VIS-3 | Locate a rising edge of instantaneous visibility to the second, then check the minimum duration. This catches a window with only seconds of valid starts, including the example at 49.336° N, and searches through the last second of the day. |
+| 7, 8 · SCHED-2, VIS-4 | Merge the active sites' time streams in chronological order before committing coverage. Equal-time runs keep the order of the streams, sorted by first start and then input order. Each site has its own `maxRuns` and `countPrevious`. Named prior pointings count against their site, while unlabelled history applies to all participating sites that count previous runs. Coverage is shared. The tests include unequal limits, three cadences and prior observations from just one site. |
+| 9 · VIS-5, OPEN-9 | Split runs at veto boundaries. Carry a shortened exposure that meets the minimum through the schedule, altitude plot and ranking exports, including the alerter file. Preserve seconds when reading the schedule. The test with a 02:42–03:00 veto accepts a 12-minute run at 02:30 and no run during the veto. |
+| 10 · RANK-4 | Multi-site ground ranking calls the 3D ranker with the scheduler's catalogue when applicable. Write each site's rankings and altitude plot under its own observatory subdirectory. Individual and combined schedule files keep their locations. |
+| 14 · SCHED-8, SCHED-9 | A round-two candidate must pass the same strategy-specific probability threshold as the approved first-round candidate. Otherwise the latter is retained. The integrated regression uses `minProbcut = 0.015`. |
+
+### Grid and satellite scheduling
+
+| Review | Changes and checks |
+|---|---|
+| 12 | A single space or grid configuration goes through `GetUniversalSchedule`, including at the command line. The single ground path is unchanged. |
+| 15, 16 · SCHED-3 | A spent budget returns an empty table with the normal columns before plotting or orbit lookup. Grid and space share the same history handling. The 3D grid removes previously covered galaxies using the circular or polygonal field while preserving the original denominator. Tests replay the winning tile and exercise both zero and negative remaining counts. |
+| 17 · SCHED-5, OPEN-7 | The 2D grid selects the field with the largest additional probability at every step. Since gains can only fall, a priority queue rechecks only candidates that could still win. The existing `PGW` column gives the whole field. Sum the new `PGW_added` column to obtain unique newly covered probability. Tests compare each greedy choice with exhaustive HEALPix sums. On the 30-tile synthetic grid the union rose from **16.34% to 62.60%**. |
+| 11 · SPACE-4, OPEN-5 | Require a centre to be visible and outside the SAA at both ends of an exposure. Skip vetoed intervals. A zero threshold bypasses coefficient loading. Each usable interval receives at most one unused field in grid priority order. The interval length follows the existing sampling step in whole minutes, at least one minute. Output includes `Time[UTC]` in ISO format and the exposure `Duration` in minutes. The two ranking files retain the assigned times even when sorted by priority. |
+| 19 · PERF-4 | Keep a boolean union of occulted pixels and a visibility array for candidate centres at each sample. Return unique pixel indices for the diagnostic plot. The union no longer excludes a centre throughout the orbit. Tests check that the returned indices are unique and bounded by the map size. |
+
+The satellite assignments use sampled visibility. They do not model slews or resolve crossings between samples. The Swift threshold remains an instrument choice (OPEN-1). The changes do not revise the single-site and multi-site definitions of grey time (OPEN-3).
+
+### Verification
+
+The new [review regression tests](tests/test_ReviewRegressions.py) cover the original 28 checks and additional cases for vetoed runs, disabled SAA checks, exact budget exhaustion, polygonal history, the public dispatchers, invalid normalization and one full orbit. [Grid tests](tests/test_GridPositions.py) compare the first five draws against an exhaustive search. The download, per-site budget and Mangrove tests now check the revised behavior.
+
+The [reference schedules](tests/data/reference_schedules.json) were regenerated and inspected. In the small integrated 3D case, ten otherwise untested galaxies enter the first 100 at 04:00. The selected field has an altitude of 40.34° in place of 35.52° under the existing zenith weighting. Multi-site changes begin at the 01:00 tie, with shortened runs near dawn. The 2D grid now reports marginal gains. Fifteen one-minute slots survive in each 30-minute space case. The other small cases are unchanged to the test tolerances.
+
+- **Offline suite.** 809 passed with two live-download cases deselected. The original 28 standalone checks also passed. The ten CLI tests use local recorders and were included in the offline count. No live alert downloads, real GLADE+ catalogue or mission telemetry were used.
+- **Local maps.** The BAYESTAR multi-order map and GBM map `glg_healpix_all_bn240612503_v00.fit` both summed to one within rounding at NSIDE 128 and 512. The 2D GBM campaign starting July 6, 2024 at 00:00 UTC produced six HESS and four LST runs in time order. Previously LST received eight against its limit of four.
+- **Orbit.** With the synthetic orbit, 90 minutes, `EarthDown=28` and the test threshold of 26,500 nT, ten of 31 samples were flagged. The 2D and 3D schedulers returned seven and six timed exposures respectively. The former whole-orbit filter returned none.
+- **Memory.** With the same 90-minute synthetic 2D orbit and SAA disabled, peak process RSS dropped from 769 MiB to 354 MiB. The draft returned zero rows and the fixed run returned 15. Each measurement used a fresh macOS process, including imports and fixture generation. The original helper alone used over 230 MiB to flatten 4,599,339 pixel entries. The fixed path has no flattening step.
+
+### Benchmark rerun
+
+The table gives wall-clock seconds and the number of pointings in parentheses. All measurements used the draft's `benchmarks/bench_schedulers.py`, synthetic inputs and locked dependencies on macOS ARM64, Python 3.11.8, NumPy 2.4.6, Astropy 8.0.3, pandas 3.1.2 and healpy 1.20.1. Master is `b8304b0`. The draft is `b5450ef`, identical in code to `ea01555`. The large scale was rerun on the draft and the fixed code. Each column reports a single run, with totals from unrounded timings.
+
+| Case | Medium master | Medium draft | Medium fixed | Large draft | Large fixed |
+|---|---:|---:|---:|---:|---:|
+| `2d` | 1.30 (8) | 0.45 (8) | 0.45 (8) | 1.55 (8) | 1.48 (8) |
+| `2d_greytime` | 4.05 (24) | 0.55 (24) | 0.54 (24) | 2.23 (24) | 2.09 (24) |
+| `3d_integrated` | 1.28 (8) | 0.14 (8) | 0.14 (8) | 0.64 (7) | 0.58 (8) |
+| `3d_targeted` | 0.32 (8) | 0.10 (8) | 0.10 (8) | 0.49 (8) | 0.47 (8) |
+| `3d_integrated_greytime` | 4.80 (24) | 0.39 (24) | 0.37 (24) | 1.91 (13) | 1.92 (13) |
+| `2d_nobs` | 5.29 (39) | 0.76 (39) | 0.78 (39) | 3.44 (22) | 3.48 (22) |
+| `3d_nobs_integrated` | 6.79 (29) | 0.51 (29) | 0.53 (28) | 2.46 (14) | 2.52 (15) |
+| `3d_nobs_targeted` | 2.84 (42) | 0.36 (42) | 0.38 (42) | 1.76 (43) | 1.87 (43) |
+| `grid_2d` | 59.52 (12) | 0.15 (30) | 0.15 (30) | 1.25 (30) | 1.12 (30) |
+| `grid_3d` | 4.49 (30) | 0.50 (30) | 0.48 (30) | 17.06 (30) | 16.31 (30) |
+| `space_2d` | failed | 0.75 (30) | 0.22 (15) | 3.29 (30) | 0.96 (15) |
+| `space_3d` | failed | 1.07 (30) | 0.50 (15) | 18.19 (30) | 11.55 (15) |
+| **Nine cases** | **31.16** | **3.75** | **3.76** | **31.54** | **30.73** |
+| **All twelve** | incomplete | **5.72** | **4.62** | **54.27** | **44.36** |
+
+The nine cases used in the original review exclude `grid_2d`, `space_2d` and `space_3d`. They ran **8.3× faster than master** at medium scale and within 1% of the draft total. Some schedules now differ for the reasons above, so these compare the same inputs and workload definitions. A shorter time for space scheduling also reflects fewer assigned exposures. On master both space cases hit the NumPy scalar conversion error. A complete twelve-case ratio against master would be misleading.
+
+Run from the checkout using the test environment. For timings of another revision use its `src` as the first entry in `PYTHONPATH` and the same benchmark script.
+
+```bash
+export MPLBACKEND=Agg PYTHONPATH=src:tests
+python -m pytest -q tests --deselect tests/test_ObservationScheduler.py
+python -m pytest -q tests/test_ReviewRegressions.py tests/test_GridPositions.py
+python benchmarks/bench_schedulers.py --scale medium
+python benchmarks/bench_schedulers.py --scale large
 ```

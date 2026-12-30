@@ -90,10 +90,29 @@ def test_region_is_tiled_beyond_the_first_position(localisation):
 
     positions = tile(localisation, 1.5, 0.02)
 
-    # A field of view at the centre holds 3% of the probability. 13 positions
-    # add more than 2% each; one position was kept before.
-    assert len(positions) == 13
-    assert high[covered_by(positions, 1.5)].sum() == pytest.approx(0.292, abs=0.002)
+    # The marginally best fields cover almost 30% of the map together.
+    assert len(positions) == 12
+    assert high[covered_by(positions, 1.5)].sum() == pytest.approx(0.299, abs=0.002)
+
+
+def test_each_field_adds_the_most_remaining_probability(localisation):
+    high, _, region = localisation
+    positions = tile(localisation, 1.5, 0.005, max_runs=5)
+    discs = [
+        hp.query_disc(HR_NSIDE, hp.pix2vec(REDUCED_NSIDE, i), np.radians(1.5))
+        for i in region
+    ]
+    remaining = high.copy()
+    for row in positions:
+        pixels = discs[list(region).index(row["PIX"])]
+        best = max(remaining[disc].sum() for disc in discs)
+        assert remaining[pixels].sum() == pytest.approx(best)
+        assert row["PIXGAIN"] == pytest.approx(best)
+        assert row["PIXFOVPROB"] == pytest.approx(high[pixels].sum())
+        remaining[pixels] = 0
+    assert positions["PIXGAIN"].sum() == pytest.approx(
+        high[covered_by(positions, 1.5)].sum()
+    )
 
 
 def test_positions_are_those_of_the_candidates(localisation):
@@ -103,4 +122,4 @@ def test_positions_are_those_of_the_candidates(localisation):
 
     assert set(positions["PIX"]) <= set(region)
     assert len(set(positions["PIX"])) == len(positions)
-    assert np.all(np.diff(positions["PIXFOVPROB"]) <= 0)
+    assert np.all(np.diff(positions["PIXGAIN"]) <= 0)

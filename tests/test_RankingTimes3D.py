@@ -109,7 +109,10 @@ def test_ranking_keeps_the_galaxy_weights_of_the_schedule(inputs, tmp_path):
     galaxies = schedule.galaxies
     weighted = np.array(galaxies["dp_dV"])
     unweighted = schedule.skymap.computeGalaxyProbability(galaxies.copy())["dp_dV"]
-    assert np.all(weighted > unweighted)
+    assert np.any(weighted > unweighted)
+    assert np.any(weighted < unweighted)
+    assert weighted.sum() == pytest.approx(unweighted.sum())
+    assert np.all(np.diff(weighted) <= 0)
 
     ranked = rank(schedule, tmp_path)
 

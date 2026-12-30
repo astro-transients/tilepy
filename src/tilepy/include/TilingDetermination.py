@@ -20,18 +20,20 @@
 
 
 import datetime
+import heapq
 import logging
+from collections import Counter
+from itertools import pairwise
 
 import astropy.coordinates as co
 import healpy as hp
 import numpy as np
-import pytz
 from astropy import units as u
 from astropy.table import Table
 
 from tilepy.progress import report
 
-from ._fast import CoveredPixels, pairs_closer_than
+from ._fast import CoveredPixels
 from .MaskingTools import (
     FulfillsRequirement,
     FulfillsRequirementGreyObservations,
@@ -43,32 +45,32 @@ from .MaskingTools import (
     ZenithAngleCut,
 )
 from .PointingTools import (
+    ComputePGalinFOV,
     ComputeProbability2D,
     ComputeProbGalTargeted,
     ComputeProbPGALIntegrateFoV,
-    FilterGalaxies,
-    FindMatchingCoords,
-    FindMatchingPixList,
     GetBestNSIDE,
+    GetExcludedTimeWindows,
     GetRegionPixReduced,
     GetSatelliteName,
     GetSatellitePositions,
     GetSatelliteTime,
     LoadGalaxies,
     LoadGalaxies_SteMgal,
-    MangroveGalaxiesProbabilities,
     ModifyCatalogue,
     NextWindowTools,
     NightDarkObservation,
     NightDarkObservationwithGreyTime,
+    Observer,
     SubtractPointings,
     SubtractPointings2D,
     Tools,
-    TransformPixToRaDec,
     TransformRADecToPix,
+    prepare_galaxies,
+    previous_fields,
 )
+from .UserConstraints import EvaluateUserConstraints
 
-utc = pytz.UTC
 ############################################
 
 #              General definitions              #
@@ -97,15 +99,6 @@ def _check_strategy(obspar):
             f"in the [tiling] section of the configuration of {obspar.obs_name}, "
             f"got {obspar.strategy!r}."
         )
-
-
-def _flatten_pixel_lists(pixel_lists):
-    """The pixels of all the lists, one after the other, as one list."""
-    if len(pixel_lists) == 0:
-        return []
-    return np.concatenate(
-        [np.asarray(pixels, dtype=np.int64) for pixels in pixel_lists]
-    ).tolist()
 
 
 def _space_time_step(obspar):
@@ -201,7 +194,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
             PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
         )
         if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
+            maxRuns = max(0, obspar.maxRuns - doneObs)
         # report(task_id, progress=0.45, message="Finished subtracting previous pointings", status="in_progress")
         logger.info(f"Total GW probability already covered: {sumPGW}")
         logger.info(
@@ -217,9 +210,13 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     logger.info("----------   NEW FOLLOW-UP ATTEMPT   ----------")
 
     if obspar.useGreytime:  # todo: add monitoring but not right now
-        NightDarkRuns = NightDarkObservationwithGreyTime(ObservationTime0, obspar)
+        NightDarkRuns = NightDarkObservationwithGreyTime(
+            ObservationTime0, obspar, with_duration=True
+        )
     else:
-        NightDarkRuns = NightDarkObservation(ObservationTime0, obspar)
+        NightDarkRuns = NightDarkObservation(
+            ObservationTime0, obspar, with_duration=True
+        )
 
     report(
         task_id,
@@ -229,9 +226,8 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
     )
 
     counter = 0
-    for j, NightDarkRun in enumerate(NightDarkRuns):
+    for j, (ObservationTime, duration) in enumerate(NightDarkRuns):
         if len(ObservationTimearray) < maxRuns:
-            ObservationTime = NightDarkRun
             ObsBool, yprob = ZenithAngleCut(
                 prob, skymap.is_nested, ObservationTime, obspar
             )
@@ -282,7 +278,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
                             ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
                         )
                         ObsName.append(obspar.obs_name)
-                        Duration.append(obspar.duration)
+                        Duration.append(duration)
                         Fov_obs.append(obspar.FOV)
                         counter = counter + 1
                 elif TC is not None and P_GW >= obspar.minProbcut:
@@ -294,7 +290,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
                         ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
                     )
                     ObsName.append(obspar.obs_name)
-                    Duration.append(obspar.duration)
+                    Duration.append(duration)
                     Fov_obs.append(obspar.FOV)
                     counter = counter + 1
             else:
@@ -367,9 +363,7 @@ def PGWinFoV(skymap, nameEvent, obspar, dirName, task_id=None):
 
 def _to_the_second(time):
     """``time`` without timezone and fraction of a second, as a datetime (times are UTC)."""
-    return datetime.datetime.strptime(
-        str(time).split(".")[0].split("+")[0], "%Y-%m-%d %H:%M:%S"
-    )
+    return time.replace(tzinfo=None, microsecond=0)
 
 
 class _GalaxySchedule:
@@ -433,14 +427,25 @@ class _GalaxySchedule:
             return None
         visiMask = altaz.alt.value > 90.0 - (obspar.maxZenith + obspar.FOV)
         visiGals = galaxies[visiMask]
-        if obspar.strategy == "integrated":
-            visiGals = ModifyCatalogue(self.prob, visiGals, obspar.FOV, self.sum_dP_dV)
-        mask, minz = FulfillsRequirement(visiGals, obspar, UsePix=False, time=time)
+        # Apply centre constraints before shortlisting the best 100 galaxies.
+        # Keep the enlarged region for computing the probability inside a FoV.
+        eligible = visiGals["Alt"] > 90 - obspar.maxZenith
         if obspar.useGreytime:
-            mask = mask & FulfillsRequirementGreyObservations(time, visiGals, obspar)
-        return visiGals, visiGals[mask], minz
+            eligible &= FulfillsRequirementGreyObservations(time, visiGals, obspar)
+        if getattr(obspar, "userConstraints", None):
+            coords = co.SkyCoord(visiGals["RAJ2000"], visiGals["DEJ2000"], unit="deg")
+            eligible &= EvaluateUserConstraints(time, coords, obspar)
+        centres = visiGals[eligible]
+        if not len(centres):
+            return None
+        if obspar.strategy == "integrated":
+            centres = ModifyCatalogue(
+                self.prob, centres, obspar.FOV, self.sum_dP_dV, contributors=visiGals
+            )
+        mask, minz = FulfillsRequirement(centres, obspar, UsePix=False)
+        return visiGals, centres[mask], minz
 
-    def observe(self, time, obspar, time_label):
+    def observe(self, time, obspar, time_label, duration):
         """
         Choose the pointing of ``obspar`` at ``time`` and add it to the schedule.
 
@@ -479,7 +484,12 @@ class _GalaxySchedule:
         ):
             second = self._select(2, time, obspar)
             # No round-2 candidate left: fall back to round 1
-            if second is not None and len(second[1]) > 0:
+            score = "dp_dV_FOV" if integrated else "dp_dV"
+            if (
+                second is not None
+                and len(second[1])
+                and second[1][score][0] > threshold
+            ):
                 observing_round = 2
                 visiGals, finalGals, minz = second
 
@@ -534,7 +544,7 @@ class _GalaxySchedule:
                 float(f"{p_gal:1.4f}"),
                 observing_round,
                 obspar.obs_name,
-                obspar.duration,
+                duration,
                 obspar.FOV,
             )
         )
@@ -599,18 +609,9 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
     else:
         logger.info("Skymap is 2D")
 
-    # correlate GW map with galaxy catalog, retrieve ordered list
-    if not obspar.mangrove:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        sum_dP_dV = cat["dp_dV"].sum()
-    else:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        tGals0 = MangroveGalaxiesProbabilities(tGals0)
-        sum_dP_dV = cat["dp_dV"].sum()
-    # For the ranking, which only gets the galaxies above the cut
-    tGals0.meta["sum_dP_dV"] = float(sum_dP_dV)
+    tGals0 = prepare_galaxies(skymap, cat, obspar)
+    sum_dP_dV = tGals0.meta["sum_dP_dV"]
+    del cat
     report(
         task_id,
         progress=0.1,
@@ -652,7 +653,7 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         # for second round
         # ra, dec, tGals, AlreadyObservedPgw, AlreadyObservedPgal,alreadysumipixarray2, doneObs = SubtractPointings(PointingFile, tGals0,alreadysumipixarray1,sum_dP_dV,prob, obspar, nside)
         if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
+            maxRuns = max(0, obspar.maxRuns - doneObs)
         logger.info(
             "==========================================================================================="
         )
@@ -685,9 +686,13 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
     )
 
     if obspar.useGreytime:
-        NightDarkRuns = NightDarkObservationwithGreyTime(ObservationTime0, obspar)
+        NightDarkRuns = NightDarkObservationwithGreyTime(
+            ObservationTime0, obspar, with_duration=True
+        )
     else:
-        NightDarkRuns = NightDarkObservation(ObservationTime0, obspar)
+        NightDarkRuns = NightDarkObservation(
+            ObservationTime0, obspar, with_duration=True
+        )
 
     report(
         task_id,
@@ -696,11 +701,14 @@ def PGalinFoV(skymap, nameEvent, galFile, obspar, dirName, task_id=None):
         status="in_progress",
     )
 
-    for j, ObservationTime in enumerate(NightDarkRuns):
+    for j, (ObservationTime, duration) in enumerate(NightDarkRuns):
         if len(schedule) >= maxRuns:
             break
         schedule.observe(
-            ObservationTime, obspar, ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
+            ObservationTime,
+            obspar,
+            ObservationTime.strftime("%Y-%m-%d %H:%M:%S"),
+            duration,
         )
         report(
             task_id,
@@ -785,8 +793,7 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
 
     logger.info(f"obsparameters: {len(obsparameters)}")
     obs_time = ObservationTime0
-    if obs_time.tzinfo is None:
-        obs_time = utc.localize(obs_time)
+    obs_time = Observer._as_utc_datetime(obs_time)
 
     # Finding the start time for each observatory and checking if it's now
     ActiveObsStart = []
@@ -819,6 +826,70 @@ def ObservationStartperObs(obsparameters, ObservationTime0):
     NewActiveObs = np.array(ActiveObs, dtype=object)[ind]
 
     return obs_time, SameNight, NewActiveObs, NewActiveObsStart
+
+
+def _vetoes(obs):
+    if not obs.vetoWindowsFile:
+        return []
+    return sorted(
+        tuple(map(Observer._as_utc_datetime, pair))
+        for pair in GetExcludedTimeWindows(obs.vetoWindowsFile)
+    )
+
+
+def _site_runs(obs, start, deadline, remaining):
+    """Yield usable runs in this site's first window, split at veto boundaries."""
+    step = datetime.timedelta(minutes=obs.duration)
+    minimum = datetime.timedelta(minutes=obs.minDuration or 0)
+    if step <= datetime.timedelta(0):
+        raise ValueError("Observation duration must be positive")
+    vetoes = _vetoes(obs)
+    check = Tools.CheckWindowGrey if obs.useGreytime else Tools.CheckWindow
+    visible = Tools.IsGreyness if obs.useGreytime else Tools.IsDarkness
+    while remaining[obs] > 0 and start < deadline:
+        if obs.base != "space" and not check(start, obs):
+            break
+        end = min(start + step, deadline)
+        for left, right in vetoes:
+            if start < right and end > left:
+                if left - start >= minimum and left > start:
+                    end = left
+                else:
+                    start = right
+                    end = None
+                break
+        if end is None:
+            continue
+        if obs.base != "space" and not visible(end, obs):
+            # The minimum fits, but the full exposure would cross dawn/moonrise.
+            lo, hi = 0, int((end - start).total_seconds())
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if visible(start + datetime.timedelta(seconds=mid), obs):
+                    lo = mid
+                else:
+                    hi = mid
+            end = start + datetime.timedelta(seconds=lo)
+        if end <= start or end - start < min(step, minimum):
+            break
+        yield start, obs, (end - start).total_seconds() / 60
+        start = end
+
+
+def _campaign_runs(obsparameters, requested, previous, remaining):
+    """Merge site timelines stably. Only a committed pointing uses a run."""
+    initial, _, sites, starts = ObservationStartperObs(obsparameters, requested)
+    runs = []
+    for site, start in zip(sites, starts):
+        # Unlabelled history applies to all sites, as in single-site files.
+        charged = previous[site.obs_name] + previous[None] if site.countPrevious else 0
+        remaining[site] = max(0, site.maxRuns - charged)
+        # A site that starts late in the 24-hour search can still complete its night.
+        deadline = (initial if site.base == "space" else start) + datetime.timedelta(
+            days=1
+        )
+        runs.append(_site_runs(site, start, deadline, remaining))
+    return heapq.merge(*runs, key=lambda run: run[0])
 
 
 def PGWinFoV_NObs(
@@ -855,9 +926,8 @@ def PGWinFoV_NObs(
 
     """
 
-    obs_time, SameNight, NewActiveObs, NewActiveObsStart = ObservationStartperObs(
-        obsparameters, ObservationTime0
-    )
+    previous = Counter()
+    remaining = {}
 
     # START
     #################################################################################################################################################
@@ -892,199 +962,74 @@ def PGWinFoV_NObs(
     # Pixels of the percentageMOC region, used to check whether a previously
     # observed pointing overlaps the region before subtracting it
     regionPix = skymap.getPixIdArea(obspar.percentageMOC, obspar.reducedNside)
-    maxRuns = obspar.maxRuns
-    # Add observed pixels to pixlist
     if PointingFile is not None:
-        pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile, prob, skymap.is_nested, obspar, pixlist, pixlistHR, regionPix
+        SubtractPointings2D(
+            PointingFile,
+            prob,
+            skymap.is_nested,
+            obspar,
+            pixlist,
+            pixlistHR,
+            regionPix,
+            counts=previous,
         )
 
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
-        )
-        logger.info(f"Total GW probability already covered: {sumPGW}")
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
-        )
-    #################################################################################################################################################
-    ITERATION_OBS = 0
-    TIME_MIN_ALL = []
-    TIME_MIN = obs_time + datetime.timedelta(hours=12)
-    if TIME_MIN.tzinfo is None:
-        TIME_MIN = utc.localize(TIME_MIN)
-    NewActiveObsTime = NewActiveObsStart
-    NUMBER_OBS = np.zeros(len(NewActiveObs))
-    #################################################################################################################################################
-    counter = 0
-    i = 0
-    couter_per_obs = np.zeros(len(NewActiveObs))
     satellites = {}
-    logger.info(
-        "Observatories that can observe, by start time: "
-        f"{[obs.obs_name for obs in NewActiveObs]}"
-    )
-    while (i < 500) & any(SameNight):
-        for j, obs in enumerate(NewActiveObs):
-            obspar = obs
-            logger.info(f"Observatory: {obspar.obs_name}")
-            ObservationTime = NewActiveObsTime[j]
-            if ITERATION_OBS == len(obsparameters):
-                TIME_MIN_ALL = []
-                ITERATION_OBS = 0
-            ITERATION_OBS += 1
-
-            if obspar.base == "space":
-                # Read the orbital elements once per satellite, not at every step
-                satellite_key = (obspar.obs_name, obspar.stationsurl)
-                if satellite_key not in satellites:
-                    satellites[satellite_key] = GetSatelliteName(*satellite_key)
-                SatelliteName = satellites[satellite_key]
-
-            if couter_per_obs[j] >= maxRuns:
-                SameNight[j] = False
-            if (TIME_MIN >= NewActiveObsTime[j]) & SameNight[j]:
-                pixlistHROcc = None
-                if obspar.base == "space":
-                    SatelliteTime = GetSatelliteTime(SatelliteName, ObservationTime)
-                    satellitePosition, satelliteLocation = GetSatellitePositions(
-                        SatelliteName, SatelliteTime
-                    )
-                    ObsBool, _yprob, pixlistHROcc = OccultationCut(
-                        prob,
-                        skymap.is_nested,
-                        reducedNside,
-                        ObservationTime,
-                        obspar,
-                        satellitePosition,
-                        satelliteLocation,
-                    )
-                else:
-                    ObsBool, _yprob = ZenithAngleCut(
-                        prob, skymap.is_nested, ObservationTime, obspar
-                    )
-
-                if ObsBool:
-                    # Round 1
-                    P_GW, TC, pixlist, pixlistHR = ComputeProbability2D(
-                        obspar,
-                        prob,
-                        skymap.is_nested,
-                        highres,
-                        radecs,
-                        ObservationTime,
-                        pixlist,
-                        pixlistHR,
-                        counter,
-                        dirName,
-                        pixlistHROcc,
-                    )
-                    # print(P_GW, obspar.name)
-                    if (P_GW <= obspar.minProbcut) and obspar.secondRound:
-                        # Try Round 2
-                        # print('The minimum probability cut being', minProbcut * 100, '% is, unfortunately, not reached.')
-                        yprob1 = highres
-                        P_GW, TC, pixlist1, pixlistHR1 = ComputeProbability2D(
-                            obspar,
-                            prob,
-                            skymap.is_nested,
-                            yprob1,
-                            radecs,
-                            ObservationTime,
-                            pixlist1,
-                            pixlistHR1,
-                            counter,
-                            dirName,
-                            pixlistHROcc,
-                        )
-                        if P_GW <= obspar.minProbcut:
-                            logger.info(
-                                f"Tile Pgw= {P_GW} is smaller than the minProbCut "
-                                f"({obspar.minProbcut}) => skip this tile"
-                            )
-                        else:
-                            Round.append(2)
-                            P_GWarray.append(float(f"{float(P_GW):1.4f}"))
-                            RAarray.append(float(f"{float(TC.ra.deg):3.4f}"))
-                            DECarray.append(float(f"{float(TC.dec.deg):3.4f}"))
-                            ObservationTime = str(ObservationTime).split("+")[0]
-                            try:
-                                ObservationTime = datetime.datetime.strptime(
-                                    ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                )
-                            except ValueError:
-                                ObservationTime = str(ObservationTime).split(".")[0]
-                                ObservationTime = datetime.datetime.strptime(
-                                    ObservationTime, "%Y-%m-%d %H:%M:%S"
-                                )
-                            ObservationTimearray.append(ObservationTime)
-                            ObsName.append(obspar.obs_name)
-                            counter = counter + 1
-                            couter_per_obs[j] += 1
-                            Duration.append(obspar.duration)
-                            Fov_obs.append(obspar.FOV)
-
-                    elif TC is not None and P_GW >= obspar.minProbcut:
-                        Round.append(1)
-                        P_GWarray.append(float(f"{float(P_GW):1.4f}"))
-                        RAarray.append(float(f"{float(TC.ra.deg):3.4f}"))
-                        DECarray.append(float(f"{float(TC.dec.deg):3.4f}"))
-                        ObservationTime = str(ObservationTime).split("+")[0]
-                        try:
-                            ObservationTime = datetime.datetime.strptime(
-                                ObservationTime, "%Y-%m-%d %H:%M:%S"
-                            )
-                        except ValueError:
-                            ObservationTime = str(ObservationTime).split(".")[0]
-                            ObservationTime = datetime.datetime.strptime(
-                                ObservationTime, "%Y-%m-%d %H:%M:%S"
-                            )
-                        ObservationTimearray.append(ObservationTime)
-                        ObsName.append(obspar.obs_name)
-                        counter = counter + 1
-                        couter_per_obs[j] += 1
-                        Duration.append(obspar.duration)
-                        Fov_obs.append(obspar.FOV)
-
-                # HERE WE DETERMINE THE OBSERVATION DURATION ... FOR NOW WE USE 30 MINS FOR ALL
-                NewActiveObsTime[j] = NewActiveObsTime[j] + datetime.timedelta(
-                    minutes=obspar.duration
-                )
-
-                # HERE WE DETERMINE IF WE ARE STILL IN THE SAME NIGHT FOR THIS OBSERVATORY
-                # if (NewActiveObsTime[j] > Tools.NextSunrise(obsstart, obspar)) | (obsstart > Tools.NextMoonrise(obsstart, obspar)):
-
-                if obspar.base == "space":
-                    if NewActiveObsTime[j] > obs_time + datetime.timedelta(hours=24):
-                        SameNight[j] = False
-                else:
-                    if not obspar.useGreytime and not Tools.CheckWindow(
-                        NewActiveObsTime[j], obspar
-                    ):
-                        SameNight[j] = False
-                    if obspar.useGreytime and not Tools.CheckWindowGrey(
-                        NewActiveObsTime[j], obspar
-                    ):
-                        SameNight[j] = False
-                    obs_time_limit = obs_time + datetime.timedelta(hours=24)
-                    if obspar.sunDown > 10 and NewActiveObsTime[j] > obs_time_limit:
-                        SameNight[j] = False
-
-                NUMBER_OBS[j] += 1
-
-            if SameNight[j]:
-                TIME_MIN = NewActiveObsTime[j]
-                TIME_MIN_ALL.append(TIME_MIN)
-                TIME_MIN = np.min(TIME_MIN_ALL)
-            else:
-                TIME_MIN = TIME_MIN + datetime.timedelta(hours=12)
-
-        i += 1
+    for time, obspar, duration in _campaign_runs(
+        obsparameters, ObservationTime0, previous, remaining
+    ):
+        occulted = None
+        if obspar.base == "space":
+            key = (obspar.obs_name, obspar.stationsurl)
+            if key not in satellites:
+                satellites[key] = GetSatelliteName(*key)
+            satellite = satellites[key]
+            sat_time = GetSatelliteTime(satellite, time)
+            if Tools.is_in_saa_opt(
+                satellite,
+                sat_time,
+                obspar.SAAThreshold,
+                obspar.datasetDir,
+                getattr(obspar, "igrfcoeffs", None),
+            ):
+                continue
+            position, location = GetSatellitePositions(satellite, sat_time)
+            visible, _, occulted = OccultationCut(
+                prob, skymap.is_nested, reducedNside, time, obspar, position, location
+            )
+        else:
+            visible, _ = ZenithAngleCut(prob, skymap.is_nested, time, obspar)
+        if not visible:
+            continue
+        rounds = [(pixlist, pixlistHR)]
+        if obspar.secondRound:
+            rounds.append((pixlist1, pixlistHR1))
+        for number, (covered, covered_hr) in enumerate(rounds, 1):
+            score, centre, _, _ = ComputeProbability2D(
+                obspar,
+                prob,
+                skymap.is_nested,
+                highres,
+                radecs,
+                time,
+                covered,
+                covered_hr,
+                len(Round),
+                dirName,
+                occulted,
+            )
+            if centre is None or score <= obspar.minProbcut:
+                continue
+            Round.append(number)
+            P_GWarray.append(float(f"{score:1.4f}"))
+            RAarray.append(float(f"{centre.ra.deg:3.4f}"))
+            DECarray.append(float(f"{centre.dec.deg:3.4f}"))
+            ObservationTimearray.append(_to_the_second(time))
+            ObsName.append(obspar.obs_name)
+            Duration.append(duration)
+            Fov_obs.append(obspar.FOV)
+            remaining[obspar] -= 1
+            break
 
     SuggestedPointings = Table(
         [
@@ -1122,9 +1067,8 @@ def PGalinFoV_NObs(
     for obspar in obsparameters:
         _check_strategy(obspar)
 
-    obs_time, SameNight, NewActiveObs, NewActiveObsStart = ObservationStartperObs(
-        obsparameters, ObservationTime0
-    )
+    previous = Counter()
+    remaining = {}
     # START
     #################################################################################################################################################
     # Pixels covered by the pointings of the two rounds
@@ -1146,35 +1090,14 @@ def PGalinFoV_NObs(
     else:
         cat = LoadGalaxies_SteMgal(galFile)
 
-    # correlate GW map with galaxy catalog, retrieve ordered list
-    if not obspar.mangrove:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        sum_dP_dV = cat["dp_dV"].sum()
-    else:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        tGals0 = MangroveGalaxiesProbabilities(tGals0)
-        sum_dP_dV = cat["dp_dV"].sum()
-    # For the ranking, which only gets the galaxies above the cut
-    tGals0.meta["sum_dP_dV"] = float(sum_dP_dV)
+    tGals0 = prepare_galaxies(skymap, cat, obspar)
+    sum_dP_dV = tGals0.meta["sum_dP_dV"]
+    del cat
 
     # Add observed pixels to pixlist
-    maxRuns = obspar.maxRuns
-    if PointingFile is None:
-        tGals = tGals0
-        logger.info("No pointings were given to be subtracted")
-    else:
-        # tGals_aux = tGals
-        (
-            _ra,
-            _dec,
-            tGals,
-            AlreadyObservedPgw,
-            AlreadyObservedPgal,
-            alreadysumipixarray1,
-            doneObs,
-        ) = SubtractPointings(
+    tGals = tGals0
+    if PointingFile is not None:
+        _, _, tGals, _, _, alreadysumipixarray1, _ = SubtractPointings(
             PointingFile,
             tGals0,
             alreadysumipixarray1,
@@ -1184,24 +1107,7 @@ def PGalinFoV_NObs(
             obspar,
             nside,
             regionPix,
-        )
-        sumPGW = sum(AlreadyObservedPgw)
-        sumPGAL = sum(AlreadyObservedPgal)
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
-        )
-        logger.info(
-            f"Total GW probability already covered: {sumPGW}, "
-            f"Total Gal probability already covered: {sumPGAL}"
-        )
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
+            counts=previous,
         )
 
     schedule = _GalaxySchedule(
@@ -1215,66 +1121,16 @@ def PGalinFoV_NObs(
         dirName,
     )
     #################################################################################################################################################
-    ITERATION_OBS = 0
-    TIME_MIN_ALL = []
-    TIME_MIN = obs_time + datetime.timedelta(hours=12)
-    if TIME_MIN.tzinfo is None:
-        TIME_MIN = utc.localize(TIME_MIN)
-    NewActiveObsTime = NewActiveObsStart
-    NUMBER_OBS = np.zeros(len(NewActiveObs))
-    #################################################################################################################################################
-
-    i = 0
-    couter_per_obs = np.zeros(len(NewActiveObs))
-    while (i < 5000) & any(SameNight):
-        for j, obs in enumerate(NewActiveObs):
-            obspar = obs
-            ObservationTime = NewActiveObsTime[j]
-            if ITERATION_OBS == len(obsparameters):
-                TIME_MIN_ALL = []
-                ITERATION_OBS = 0
-
-            ITERATION_OBS += 1
-            if couter_per_obs[j] >= maxRuns:
-                SameNight[j] = False
-            if (TIME_MIN >= NewActiveObsTime[j]) & SameNight[j]:
-                if obspar.strategy == "integrated":
-                    # As in PGWinFoV_NObs; the targeted strategy gives text
-                    time_label = _to_the_second(ObservationTime)
-                else:
-                    time_label = ObservationTime.strftime("%Y-%m-%d %H:%M:%S")
-                if schedule.observe(ObservationTime, obspar, time_label):
-                    couter_per_obs[j] += 1
-
-                # HERE WE DETERMINE THE OBSERVATION DURATION ... FOR NOW WE USE 30 MINS FOR ALL
-                NewActiveObsTime[j] = NewActiveObsTime[j] + datetime.timedelta(
-                    minutes=obspar.duration
-                )
-
-                # HERE WE DETERMINE IF WE ARE STILL IN THE SAME NIGHT FOR THIS OBSERVATORY
-                # if (NewActiveObsTime[j] > Tools.NextSunrise(NewActiveObsStart[j], NewActiveObs[j])) | (NewActiveObsStart[j] > Tools.NextMoonrise(obs_time, NewActiveObs[j])):
-                if not obspar.useGreytime and not Tools.CheckWindow(
-                    NewActiveObsTime[j], obspar
-                ):
-                    SameNight[j] = False
-                if obspar.useGreytime and not Tools.CheckWindowGrey(
-                    NewActiveObsTime[j], obspar
-                ):
-                    SameNight[j] = False
-                obs_time_limit = obs_time + datetime.timedelta(hours=24)
-                if obspar.sunDown > 10 and NewActiveObsTime[j] > obs_time_limit:
-                    SameNight[j] = False
-
-                NUMBER_OBS[j] += 1
-
-            if SameNight[j]:
-                TIME_MIN = NewActiveObsTime[j]
-                TIME_MIN_ALL.append(TIME_MIN)
-                TIME_MIN = np.min(TIME_MIN_ALL)
-            else:
-                TIME_MIN = TIME_MIN + datetime.timedelta(hours=12)
-
-        i += 1
+    for time, obspar, duration in _campaign_runs(
+        obsparameters, ObservationTime0, previous, remaining
+    ):
+        label = (
+            _to_the_second(time)
+            if obspar.strategy == "integrated"
+            else time.strftime("%Y-%m-%d %H:%M:%S")
+        )
+        if schedule.observe(time, obspar, label, duration):
+            remaining[obspar] -= 1
 
     SuggestedPointings = schedule.table()
     logger.info(f"The total probability PGal: {np.sum(SuggestedPointings['Pgal'])}")
@@ -1282,681 +1138,253 @@ def PGalinFoV_NObs(
     return SuggestedPointings, tGals0, obsparameters
 
 
-def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
-    """
-    Compute the best observation tiles based on a 2D method, considering galaxy probabilities and observatory constraints.
-    """
-
-    RAarray = []
-    DECarray = []
-    P_GWarray = []
-    Occultedpixels = []
-    obspar = obsparameters[0]
-
-    radius = obspar.FOV
-    HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
-    # Pixels covered by previous pointings and by the positions chosen here
-    pixlist = CoveredPixels.for_nside(reducedNside)
-    pixlistHR = CoveredPixels.for_nside(HRnside)
-
-    # Retrieve maps
-    prob = skymap.getMap("prob", reducedNside)
-    highres = skymap.getMap("prob", HRnside)
-
-    # Create table for 2D probability at percentageMOC containment
-    rapix, decpix, _ = GetRegionPixReduced(
-        prob, obspar.percentageMOC, reducedNside, skymap.scheme
+def _space_visibility(obs, start, prob, nside, nested, pixels, directory):
+    """Visibility of candidate centres at each orbit sample, excluding the SAA."""
+    satellite = GetSatelliteName(obs.obs_name, obs.stationsurl)
+    times, saa = SAA_Times(
+        obs.duration,
+        start,
+        start,
+        satellite,
+        [],
+        [],
+        _space_time_step(obs),
+        obs.doPlot,
+        directory,
+        obs.datasetDir,
+        obs.SAAThreshold,
+        getattr(obs, "igrfcoeffs", None),
     )
-    radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
-    # Pixels of the percentageMOC region, used to check whether a previously
-    # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
-    maxRuns = obspar.maxRuns
+    visible = np.zeros((len(times), len(pixels)), dtype=bool)
+    occulted = np.zeros(len(prob), dtype=bool)
+    for i, time in enumerate(times):
+        if saa[i]:
+            continue
+        position, location = GetSatellitePositions(
+            satellite, GetSatelliteTime(satellite, time)
+        )
+        _, masked, _ = OccultationCut(
+            prob, nested, nside, time, obs, position, location
+        )
+        occulted |= masked.mask
+        visible[i] = ~masked.mask[pixels]
 
-    doPlot = obspar.doPlot
+    # One exposure per time step. Both endpoints must be usable. The last
+    # sample closes the last interval and cannot start another exposure.
+    slots = visible[:-1] & visible[1:]
+    for left, right in _vetoes(obs):
+        for i, (begin, end) in enumerate(pairwise(times)):
+            if (
+                Observer._as_utc_datetime(begin) < right
+                and Observer._as_utc_datetime(end) > left
+            ):
+                slots[i] = False
+    return times, saa, slots, np.flatnonzero(occulted)
 
-    # Add observed pixels to pixlist
-    if PointingFile is not None:
-        pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile,
+
+def _grid(skymap, obs, history, directory, gal_file=None, start=None):
+    """Build the same grid for standalone tiling and for a satellite campaign."""
+    nested = skymap.is_nested
+    high_nside, nside = GetBestNSIDE(obs.reducedNside, obs.HRnside, obs.FOV)
+    prob = skymap.getMap("prob", nside)
+    ra, dec, _ = GetRegionPixReduced(prob, obs.percentageMOC, nside, skymap.scheme)
+    coords = co.SkyCoord(ra, dec, unit="deg")
+    pixels = TransformRADecToPix(coords, nested, nside)
+    budget = obs.maxRuns
+    previous = []
+    if history is not None:
+        region = skymap.getPixIdArea(obs.percentageMOC, nside)
+        previous = list(previous_fields(history, obs, region, nside, nested))
+        if obs.countPrevious:
+            budget = max(0, budget - len(previous))
+
+    if budget <= 0:
+        names = (
+            ("PIXRA", "PIXDEC", "PIXFOVPROB")
+            if gal_file is not None
+            else ("PIX", "PIXRA", "PIXDEC", "PIXFOVPROB", "PIXGAIN")
+        )
+        grid = Table(
+            names=names, dtype=[int if name == "PIX" else float for name in names]
+        )
+        if start is None:
+            return grid
+        return _assign_space_slots(
+            grid,
+            obs,
+            nside,
+            nested,
+            gal_file,
+            [],
+            [],
+            np.empty((0, 0), bool),
+            np.array([], int),
+            np.array([], int),
+        )
+
+    occulted = np.array([], dtype=int)
+    if start is not None:
+        times, saa, slots, occulted = _space_visibility(
+            obs, start, prob, nside, nested, pixels, directory
+        )
+        # Exclude permanently unavailable centres before they can consume a
+        # place in the grid or mark a neighbouring field's pixels as covered.
+        usable = slots.any(axis=0)
+        coords, pixels, slots = coords[usable], pixels[usable], slots[:, usable]
+
+    if gal_file is None:
+        high = skymap.getMap("prob", high_nside)
+        covered = CoveredPixels.for_nside(high_nside)
+        for centre, radius in previous:
+            if obs.numberSides:
+                vertices = Tools.get_regular_polygon_vertices(
+                    centre.ra.deg, centre.dec.deg, radius, obs.numberSides, 0
+                )
+                covered.extend(
+                    hp.query_polygon(high_nside, vertices, inclusive=True, nest=nested)
+                )
+            else:
+                covered.extend(
+                    hp.query_disc(
+                        high_nside,
+                        centre.cartesian.xyz.value,
+                        np.deg2rad(radius),
+                        nest=nested,
+                    )
+                )
+        grid = GetBestGridPos2D(
             prob,
-            skymap.is_nested,
-            obspar,
-            pixlist,
-            pixlistHR,
-            regionPix,
-            nside=reducedNside,
-            HRnside=HRnside,
+            nested,
+            high,
+            high_nside,
+            nside,
+            pixels,
+            obs.FOV,
+            budget,
+            occulted,
+            obs.doPlot,
+            directory,
+            obs.numberSides,
+            covered,
+            obs.minProbcut,
         )
-
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
+    else:
+        load = LoadGalaxies_SteMgal if obs.mangrove else LoadGalaxies
+        galaxies = prepare_galaxies(skymap, load(gal_file), obs)
+        total = galaxies.meta["sum_dP_dV"]
+        for centre, radius in previous:
+            _, galaxies = ComputePGalinFOV(
+                prob, galaxies, centre, radius, total, obs.numberSides, UsePix=True
+            )
+        grid = GetBestGridPos3D(
+            prob,
+            nested,
+            galaxies,
+            coords,
+            pixels,
+            obs.FOV,
+            total,
+            high_nside,
+            obs.numberSides,
+            budget,
+            obs.doPlot,
+            directory,
+            nside,
+            occulted,
+            obs.minProbcut,
         )
-        logger.info(f"Total GW probability already covered: {sumPGW}")
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
-        )
-
-    ipix = TransformRADecToPix(radecs, skymap.is_nested, reducedNside)
-    newpix = ipix
-
-    first_values = GetBestGridPos2D(
-        prob,
-        skymap.is_nested,
-        highres,
-        HRnside,
-        reducedNside,
-        newpix,
-        radius,
-        maxRuns,
-        Occultedpixels,
-        doPlot,
-        dirName,
-        obspar.numberSides,
-        pixlistHR,
-        obspar.minProbcut,
+    if start is None:
+        return grid
+    return _assign_space_slots(
+        grid, obs, nside, nested, gal_file, times, saa, slots, pixels, occulted
     )
 
-    # ObsName = [obspar.name for j in range(len(first_values))]
-    RAarray = [row["PIXRA"] for row in first_values]
-    DECarray = [row["PIXDEC"] for row in first_values]
-    P_GWarray = [row["PIXFOVPROB"] for row in first_values]
 
-    SuggestedPointings = Table(
-        [RAarray, DECarray, P_GWarray], names=["RA[deg]", "DEC[deg]", "PGW"]
+def _assign_space_slots(
+    grid, obs, nside, nested, gal_file, times, saa, slots, pixels, occulted
+):
+    """Choose one unused field per valid interval, retaining the visibility diagnostics."""
+    grid_pixels = hp.ang2pix(
+        nside, grid["PIXRA"], grid["PIXDEC"], nest=nested, lonlat=True
     )
+    order = np.argsort(pixels)
+    indices = order[np.searchsorted(pixels[order], grid_pixels)]
+    available = slots[:, indices]
+    weights = np.asarray(grid["PIXFOVPROB"])
+    used = np.zeros(len(grid), dtype=bool)
+    chosen, starts, durations = [], [], []
+    for i, mask in enumerate(available):
+        options = np.flatnonzero(mask & ~used)
+        if len(options):
+            best = options[0]  # grid is already in priority order
+            used[best] = True
+            chosen.append(best)
+            starts.append(times[i].isoformat())
+            durations.append((times[i + 1] - times[i]).total_seconds() / 60)
+    fields = grid[np.asarray(chosen, dtype=int)]
+    score = "PGal" if gal_file is not None else "PGW"
+    pointings = Table(
+        [
+            np.repeat(obs.obs_name, len(fields)),
+            fields["PIXRA"],
+            fields["PIXDEC"],
+            fields["PIXFOVPROB"],
+            np.asarray(starts, dtype=str),
+            np.asarray(durations, dtype=float),
+        ],
+        names=["ObsName", "RA[deg]", "DEC[deg]", score, "Time[UTC]", "Duration"],
+    )
+    result = {
+        "SatTimes": times,
+        "saa": saa,
+        "first_values1": grid,
+        "first_values": fields,
+        "TestTime": times[:-1],
+        "AvailablePixPerTime": [grid_pixels[mask] for mask in available],
+        "ProbaTime": [weights[mask] for mask in available],
+        "Occultedpixels": occulted,
+        "reducedNside": nside,
+    }
+    return pointings, result
 
-    return SuggestedPointings
+
+def GetBestTiles2D(skymap, nameEvent, PointingFile, obsparameters, dirName):
+    """Select tiles by new probability. PGW includes overlap, PGW_added excludes it."""
+    grid = _grid(skymap, obsparameters[0], PointingFile, dirName)
+    return Table(
+        [grid["PIXRA"], grid["PIXDEC"], grid["PIXFOVPROB"], grid["PIXGAIN"]],
+        names=["RA[deg]", "DEC[deg]", "PGW", "PGW_added"],
+    )
 
 
 def GetBestTiles3D(skymap, nameEvent, PointingFile, galFile, obsparameters, dirName):
-    """
-    Compute the best observation tiles based on a 3D method for space-based observatories, considering galaxy probabilities and satellite constraints.
-    """
-
-    RAarray = []
-    DECarray = []
-    ObsName = []
-    Occultedpixels = []
-
-    obspar = obsparameters[0]
-    radius = obspar.FOV
-    HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
-    # Pixels covered by previous pointings and by the positions chosen here
-    pixlist = CoveredPixels.for_nside(reducedNside)
-    pixlistHR = CoveredPixels.for_nside(HRnside)
-
-    maxRuns = obspar.maxRuns
-
-    # Retrieve maps
-    prob = skymap.getMap("prob", reducedNside)
-
-    # Create table for 2D probability at percentageMOC containment
-    rapix, decpix, _ = GetRegionPixReduced(
-        prob, obspar.percentageMOC, reducedNside, skymap.scheme
-    )
-    radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
-    # Pixels of the percentageMOC region, used to check whether a previously
-    # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
-    maxRuns = obspar.maxRuns
-
-    doPlot = obspar.doPlot
-
-    # load galaxy catalogue
-    if not obspar.mangrove:
-        cat = LoadGalaxies(galFile)
-    else:
-        cat = LoadGalaxies_SteMgal(galFile)
-
-    # correlate GW map with galaxy catalog, retrieve ordered list
-    if not obspar.mangrove:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        sum_dP_dV = cat["dp_dV"].sum()
-    else:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        tGals0 = MangroveGalaxiesProbabilities(tGals0)
-        sum_dP_dV = cat["dp_dV"].sum()
-
-    # Add observed pixels to pixlist
-    if PointingFile is not None:
-        pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile,
-            prob,
-            skymap.is_nested,
-            obspar,
-            pixlist,
-            pixlistHR,
-            regionPix,
-            nside=reducedNside,
-            HRnside=HRnside,
-        )
-
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
-        )
-        logger.info(f"Total GW probability already covered: {sumPGW}")
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
-        )
-
-    ipix = TransformRADecToPix(radecs, skymap.is_nested, reducedNside)
-    newpix = ipix
-
-    # CONVERTING newpix to angles on the coordinate grid
-    pixradec = TransformPixToRaDec(newpix, skymap.is_nested, reducedNside)
-
-    first_values = GetBestGridPos3D(
-        prob,
-        skymap.is_nested,
-        tGals0,
-        pixradec,
-        newpix,
-        radius,
-        sum_dP_dV,
-        HRnside,
-        obspar.numberSides,
-        maxRuns,
-        doPlot,
-        dirName,
-        reducedNside,
-        Occultedpixels,
-        obspar.minProbcut,
-    )
-
-    ObsName = [obspar.obs_name for j in range(len(first_values))]
-    RAarray = [row["PIXRA"] for row in first_values]
-    DECarray = [row["PIXDEC"] for row in first_values]
-    P_Galarray = [row["PIXFOVPROB"] for row in first_values]
-
-    SuggestedPointings = Table(
-        [ObsName, RAarray, DECarray, P_Galarray],
+    """Select fields on the grid using galaxies outside previous observations."""
+    obs = obsparameters[0]
+    grid = _grid(skymap, obs, PointingFile, dirName, galFile)
+    return Table(
+        [
+            np.repeat(obs.obs_name, len(grid)),
+            grid["PIXRA"],
+            grid["PIXDEC"],
+            grid["PIXFOVPROB"],
+        ],
         names=["ObsName", "RA[deg]", "DEC[deg]", "PGal"],
     )
-    return SuggestedPointings
 
 
 def PGWinFoV_Space_NObs(
     skymap, nameEvent, ObservationTime0, PointingFile, obsparameters, dirName
 ):
-    """
-    Compute an observation schedule for space-based observatories using a 3D method.
-
-    It calculates optimal observation times considering the galaxy catalog, GW probability map, and satellite constraints.
-    The function returns suggested pointings along with satellite visibility times and SAA status.
-    """
-
-    RAarray = []
-    DECarray = []
-    P_GWarray = []
-    ObsName = []
-    Occultedpixels = []
-
-    obspar = obsparameters[0]
-    radius = obspar.FOV
-    HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
-    # Pixels covered by previous pointings and by the positions chosen here
-    pixlist = CoveredPixels.for_nside(reducedNside)
-    pixlistHR = CoveredPixels.for_nside(HRnside)
-    #################################################################################################################################################
-
-    # Retrieve maps
-    prob = skymap.getMap("prob", reducedNside)
-    highres = skymap.getMap("prob", HRnside)
-
-    # Create table for 2D probability at percentageMOC containment
-    rapix, decpix, _ = GetRegionPixReduced(
-        prob, obspar.percentageMOC, reducedNside, skymap.scheme
+    """Schedule 2D grid fields in usable satellite time slots and return diagnostics."""
+    return _grid(
+        skymap, obsparameters[0], PointingFile, dirName, start=ObservationTime0
     )
-    radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
-    # Pixels of the percentageMOC region, used to check whether a previously
-    # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
-    maxRuns = obspar.maxRuns
-
-    doPlot = obspar.doPlot
-
-    # Add observed pixels to pixlist
-    if PointingFile is not None:
-        pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile,
-            prob,
-            skymap.is_nested,
-            obspar,
-            pixlist,
-            pixlistHR,
-            regionPix,
-            nside=reducedNside,
-            HRnside=HRnside,
-        )
-
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
-        )
-        logger.info(f"Total GW probability already covered: {sumPGW}")
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
-        )
-
-    ipix = TransformRADecToPix(radecs, skymap.is_nested, reducedNside)
-    newpix = ipix
-
-    first_values1 = GetBestGridPos2D(
-        prob,
-        skymap.is_nested,
-        highres,
-        HRnside,
-        reducedNside,
-        newpix,
-        radius,
-        maxRuns,
-        Occultedpixels,
-        doPlot,
-        dirName,
-        obspar.numberSides,
-        pixlistHR,
-        obspar.minProbcut,
-    )
-
-    # FOR SPACE ########################################################
-    # Computing the satellite name
-    SatelliteName = GetSatelliteName(obspar.obs_name, obspar.stationsurl)
-
-    saa = np.empty(obspar.maxRuns + 1, dtype=bool)
-    SatTimes = np.empty(obspar.maxRuns + 1, dtype=bool)
-
-    # Iterate through time steps within the specified duration -> to be modified
-    current_time = ObservationTime0
-    start_time = ObservationTime0
-    step = _space_time_step(obspar)
-
-    duration = obspar.duration
-
-    SatTimes, saa = SAA_Times(
-        duration,
-        start_time,
-        current_time,
-        SatelliteName,
-        saa,
-        SatTimes,
-        step,
-        doPlot,
-        dirName,
-        obspar.datasetDir,
-        obspar.SAAThreshold,
-        getattr(obspar, "igrfcoeffs", None),
-    )
-
-    i = 0
-    current_time = ObservationTime0
-    start_time = ObservationTime0
-    AvailablePixPerTime = []
-    TestTime = []
-    RadecsVsTimes = []
-    matching_tables = []
-    ProbaTime = []
-    while current_time <= start_time + datetime.timedelta(minutes=duration):
-        # Need to get a list of highest pixels
-        SatelliteTime = GetSatelliteTime(SatelliteName, current_time)
-        satellitePosition, satelliteLocation = GetSatellitePositions(
-            SatelliteName, SatelliteTime
-        )
-        _ObsBool, _yprob, pixlistRROcc = OccultationCut(
-            prob,
-            skymap.is_nested,
-            reducedNside,
-            current_time,
-            obspar,
-            satellitePosition,
-            satelliteLocation,
-        )
-
-        # Let's get the list of pixels available at each iteration
-        firstvalue1 = first_values1
-
-        matching_rows1 = FindMatchingCoords(
-            1, firstvalue1, pixlistRROcc, skymap.is_nested, reducedNside
-        )
-        matching_tables.append(matching_rows1)
-
-        radectime = co.SkyCoord(
-            ra=matching_rows1["PIXRA"] * u.deg, dec=matching_rows1["PIXDEC"] * u.deg
-        )
-        pix_idx = TransformRADecToPix(radectime, skymap.is_nested, reducedNside)
-        pix_proba = matching_rows1["PIXFOVPROB"]
-
-        RadecsVsTimes.append(radectime)
-        AvailablePixPerTime.append(pix_idx)
-        TestTime.append(current_time)
-        ProbaTime.append(pix_proba)
-
-        # List of all cculted pixels
-        Occultedpixels.append(pixlistRROcc)
-        current_time += step
-        i += 1
-
-    # WE CAN GET THE LIST OF PIXELS AVAILABLE AT ALL TIMES
-    Occultedpixels = _flatten_pixel_lists(Occultedpixels)
-    OldPix = ipix
-    searchpix = np.isin(OldPix, np.asarray(Occultedpixels, dtype=np.int64), invert=True)
-    newpix = OldPix[searchpix]
-
-    # Find common pixels
-    first_values = FindMatchingPixList(newpix, first_values1)
-
-    ObsName = [obspar.obs_name for j in range(len(first_values))]
-    RAarray = [row["PIXRA"] for row in first_values]
-    DECarray = [row["PIXDEC"] for row in first_values]
-    P_GWarray = [row["PIXFOVPROB"] for row in first_values]
-
-    SuggestedPointings = Table(
-        [ObsName, RAarray, DECarray, P_GWarray],
-        names=["ObsName", "RA[deg]", "DEC[deg]", "PGW"],
-    )
-
-    result = {
-        "SatTimes": SatTimes,
-        "saa": saa,
-        "first_values1": first_values1,
-        "first_values": first_values,
-        "TestTime": TestTime,
-        "AvailablePixPerTime": AvailablePixPerTime,
-        "ProbaTime": ProbaTime,
-        "Occultedpixels": Occultedpixels,
-        # NSIDE of the pixels above; differs from obspar.reducedNside when
-        # that one is left to GetBestNSIDE
-        "reducedNside": reducedNside,
-    }
-
-    return SuggestedPointings, result
 
 
 def PGalinFoV_Space_NObs(
     skymap, nameEvent, ObservationTime0, PointingFile, galFile, obsparameters, dirName
 ):
-    """
-    Compute an observation schedule for space-based observatories using a 3D method.
-
-    Called by :func:`tilepy.include.observationschedule.GetSchedule`, this function generates a schedule of pointings for each observatory,
-    considering the field of view (FoV), galaxy catalog, and satellite position with occultation constraints.
-
-    Parameters
-    ----------
-    skymap : SkyMap
-        The object storing sky maps.
-    nameEvent : str
-        The name of the event.
-    ObservationTime0 : datetime
-        The desired start time for scheduling to begin.
-    PointingFile : str, optional
-        Path to the text file containing the pointings that have already been performed.
-    galFile : str
-        Path to the galaxy catalog file.
-    obsparameters : list of ObservationParameters
-        A list of sets of parameters for each observatory needed to launch the tiling scheduler.
-    dirName : str
-        Path to the output directory where the schedules and plots will be saved.
-
-    Returns
-    -------
-    SuggestedPointings : astropy.table.Table
-        Table of suggested pointings with their RA, DEC, and galaxy probability.
-    SatTimes : numpy.ndarray
-        Array of satellite observation times.
-    saa : numpy.ndarray
-        Array indicating the satellite's South Atlantic Anomaly (SAA) status at each time step.
-
-    """
-
-    RAarray = []
-    DECarray = []
-    ObsName = []
-    Occultedpixels = []
-
-    obspar = obsparameters[0]
-    radius = obspar.FOV
-    HRnside, reducedNside = GetBestNSIDE(obspar.reducedNside, obspar.HRnside, radius)
-    # Pixels covered by previous pointings and by the positions chosen here
-    pixlist = CoveredPixels.for_nside(reducedNside)
-    pixlistHR = CoveredPixels.for_nside(HRnside)
-    #################################################################################################################################################
-
-    # Retrieve maps
-    prob = skymap.getMap("prob", reducedNside)
-
-    # Create table for 2D probability at percentageMOC containment
-    rapix, decpix, _ = GetRegionPixReduced(
-        prob, obspar.percentageMOC, reducedNside, skymap.scheme
+    """Schedule 3D grid fields in usable satellite time slots and return diagnostics."""
+    return _grid(
+        skymap, obsparameters[0], PointingFile, dirName, galFile, ObservationTime0
     )
-    radecs = co.SkyCoord(rapix, decpix, frame="icrs", unit=(u.deg, u.deg))
-    # Pixels of the percentageMOC region, used to check whether a previously
-    # observed pointing overlaps the region before subtracting it
-    regionPix = skymap.getPixIdArea(obspar.percentageMOC, reducedNside)
-    maxRuns = obspar.maxRuns
-
-    doPlot = obspar.doPlot
-
-    # load galaxy catalogue
-    if not obspar.mangrove:
-        cat = LoadGalaxies(galFile)
-    else:
-        cat = LoadGalaxies_SteMgal(galFile)
-
-    # correlate GW map with galaxy catalog, retrieve ordered list
-    if not obspar.mangrove:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        sum_dP_dV = cat["dp_dV"].sum()
-    else:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals0 = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-        tGals0 = MangroveGalaxiesProbabilities(tGals0)
-        sum_dP_dV = cat["dp_dV"].sum()
-
-    # Add observed pixels to pixlist
-    if PointingFile is not None:
-        pixlist, pixlistHR, sumPGW, doneObs = SubtractPointings2D(
-            PointingFile,
-            prob,
-            skymap.is_nested,
-            obspar,
-            pixlist,
-            pixlistHR,
-            regionPix,
-            nside=reducedNside,
-            HRnside=HRnside,
-        )
-
-        if obspar.countPrevious:
-            maxRuns = obspar.maxRuns - doneObs
-        logger.info(
-            "==========================================================================================="
-        )
-        logger.info(f"Total GW probability already covered: {sumPGW}")
-        logger.info(
-            f"Count Previous = {obspar.countPrevious}, Number of pointings already done: {doneObs}, "
-            f"Max Runs was {obspar.maxRuns}, now is {maxRuns}"
-        )
-        logger.info(
-            "==========================================================================================="
-        )
-
-    ipix = TransformRADecToPix(radecs, skymap.is_nested, reducedNside)
-    newpix = ipix
-    pixradec = radecs
-
-    first_values1 = GetBestGridPos3D(
-        prob,
-        skymap.is_nested,
-        tGals0,
-        pixradec,
-        newpix,
-        radius,
-        sum_dP_dV,
-        HRnside,
-        obspar.numberSides,
-        maxRuns,
-        doPlot,
-        dirName,
-        reducedNside,
-        Occultedpixels,
-        obspar.minProbcut,
-    )
-
-    # FOR SPACE ######################################################
-    # Computing the satellite name
-    SatelliteName = GetSatelliteName(obspar.obs_name, obspar.stationsurl)
-
-    saa = np.empty(obspar.maxRuns + 1, dtype=bool)
-    SatTimes = np.empty(obspar.maxRuns + 1, dtype=bool)
-
-    # Iterate through time steps within the specified duration
-    current_time = ObservationTime0
-    start_time = ObservationTime0
-    step = _space_time_step(obspar)
-
-    duration = obspar.duration
-
-    SatTimes, saa = SAA_Times(
-        duration,
-        start_time,
-        current_time,
-        SatelliteName,
-        saa,
-        SatTimes,
-        step,
-        doPlot,
-        dirName,
-        obspar.datasetDir,
-        obspar.SAAThreshold,
-        getattr(obspar, "igrfcoeffs", None),
-    )
-
-    i = 0
-    current_time = ObservationTime0
-    start_time = ObservationTime0
-    AvailablePixPerTime = []
-    TestTime = []
-    RadecsVsTimes = []
-    matching_tables = []
-    ProbaTime = []
-    while current_time <= start_time + datetime.timedelta(minutes=duration):
-        # Need to get a list of highest pixels
-        SatelliteTime = GetSatelliteTime(SatelliteName, current_time)
-        satellitePosition, satelliteLocation = GetSatellitePositions(
-            SatelliteName, SatelliteTime
-        )
-        _ObsBool, _yprob, pixlistRROcc = OccultationCut(
-            prob,
-            skymap.is_nested,
-            reducedNside,
-            current_time,
-            obspar,
-            satellitePosition,
-            satelliteLocation,
-        )
-
-        # Let's get the list of pixels available at each iteration
-        firstvalue1 = first_values1
-
-        matching_rows1 = FindMatchingCoords(
-            1, firstvalue1, pixlistRROcc, skymap.is_nested, reducedNside
-        )
-        matching_tables.append(matching_rows1)
-
-        radectime = co.SkyCoord(
-            ra=matching_rows1["PIXRA"] * u.deg, dec=matching_rows1["PIXDEC"] * u.deg
-        )
-        theta = np.radians(90.0 - matching_rows1["PIXDEC"])
-        phi = np.radians(matching_rows1["PIXRA"])  # phi = longitude
-        pix_idx = hp.ang2pix(reducedNside, theta, phi, nest=skymap.is_nested)
-
-        pix_proba = matching_rows1["PIXFOVPROB"]
-
-        RadecsVsTimes.append(radectime)
-        AvailablePixPerTime.append(pix_idx)
-        TestTime.append(current_time)
-        ProbaTime.append(pix_proba)
-
-        # List of all cculted pixels
-        Occultedpixels.append(pixlistRROcc)
-        current_time += step
-        i += 1
-
-    # WE CAN GET THE LIST OF PIXELS AVAILABLE AT ALL TIMES --> here we are getting them for all the percentageMOC region... we can only get then for first value if we want
-    Occultedpixels = _flatten_pixel_lists(Occultedpixels)
-    OldPix = ipix
-    searchpix = np.isin(OldPix, np.asarray(Occultedpixels, dtype=np.int64), invert=True)
-    newpix = OldPix[searchpix]
-
-    # CONVERTING newpix to angles on the coordinate grid
-    pixradec = TransformPixToRaDec(newpix, skymap.is_nested, reducedNside)
-
-    # Finding the common radec between visible pixels and the grid
-    first_values_coords = co.SkyCoord(
-        ra=first_values1["PIXRA"], dec=first_values1["PIXDEC"], unit="deg"
-    )
-
-    # Grid positions within the tolerance of a visible pixel, in the order of
-    # the pixels (adjust tolerance as needed)
-    matches, _ = pairs_closer_than(
-        first_values_coords.ra.deg,
-        first_values_coords.dec.deg,
-        pixradec.ra.deg,
-        pixradec.dec.deg,
-        1e-2,
-    )
-
-    if len(matches) > 0:
-        first_values = first_values1[matches]
-    else:
-        logger.info("No coordinates matched within the tolerance.")
-        first_values = Table(names=first_values1.colnames)
-
-    # FOR TARGETED HERE TRY TO FIND OUT WHICH GALAXIES ARE IN THE VISIBLE PART. Then choose the highest 10 between nthem
-
-    ObsName = [obspar.obs_name for j in range(len(first_values))]
-    RAarray = [row["PIXRA"] for row in first_values]
-    DECarray = [row["PIXDEC"] for row in first_values]
-    P_Galarray = [row["PIXFOVPROB"] for row in first_values]
-
-    SuggestedPointings = Table(
-        [ObsName, RAarray, DECarray, P_Galarray],
-        names=["ObsName", "RA[deg]", "DEC[deg]", "PGal"],
-    )
-
-    result = {
-        "SatTimes": SatTimes,
-        "saa": saa,
-        "first_values1": first_values1,
-        "first_values": first_values,
-        "TestTime": TestTime,
-        "AvailablePixPerTime": AvailablePixPerTime,
-        "ProbaTime": ProbaTime,
-        "Occultedpixels": Occultedpixels,
-        # NSIDE of the pixels above; differs from obspar.reducedNside when
-        # that one is left to GetBestNSIDE
-        "reducedNside": reducedNside,
-    }
-
-    return SuggestedPointings, result

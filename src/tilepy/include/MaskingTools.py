@@ -22,6 +22,7 @@
 
 
 import datetime
+import heapq
 import logging
 from pathlib import Path
 
@@ -369,44 +370,24 @@ def OccultationCut(
     moon_sep = obspar.moonDown
     earth_sep = obspar.EarthDown
 
-    pixlist = []
-    pprob = prob
-
-    mOcc = hp.ma(pprob)
-    maskOcc = np.zeros(hp.nside2npix(nside), dtype=bool)
-    mpixels = []
+    maskOcc = np.zeros(len(prob), dtype=bool)
 
     mEarth, _posEarth = GetEarthOccultedPix(
         nside, is_nested, time, 6371, earth_sep, satellitePosition, satelliteLocation
     )
-    mpixels.extend(mEarth)
 
     mSun, _posSun = GetSunOccultedPix(
         nside, is_nested, sun_sep, time, satellitePosition
     )
-    mpixels.extend(mSun)
 
     mMoon, _poSMoon = GetMoonOccultedPix(
         nside, is_nested, moon_sep, time, satellitePosition
     )
-    mpixels.extend(mMoon)
-
-    pixlist.extend(mpixels)
-
-    maskOcc[mSun] = 1
-    maskOcc[mMoon] = 1
-    maskOcc[mEarth] = 1
-
-    mOcc.mask = maskOcc
-
-    yprob = ma.masked_array(pprob, mOcc.mask)
-
-    if np.sum(yprob) < minProbcut:
-        ObsBool = False
-    else:
-        ObsBool = True
-
-    return ObsBool, yprob, pixlist
+    maskOcc[mEarth] = True
+    maskOcc[mSun] = True
+    maskOcc[mMoon] = True
+    yprob = ma.masked_array(prob, maskOcc)
+    return bool(yprob.sum() >= minProbcut), yprob, np.flatnonzero(maskOcc)
 
 
 def SAA_Times(
@@ -424,7 +405,6 @@ def SAA_Times(
     igrfcoeffs=None,
 ):
     SatTimes = []
-    i = 0
     saa = []
     while current_time <= start_time + datetime.timedelta(minutes=duration):
         SatelliteTime = GetSatelliteTime(SatelliteName, current_time)
@@ -437,7 +417,6 @@ def SAA_Times(
         SatTimes.append(current_time)
 
         current_time += step
-        i += 1
 
     saa_numeric = [1 if value else 0 for value in saa]
     # Plot
@@ -456,6 +435,7 @@ def SAA_Times(
         plt.legend()
         plt.grid(True)
         plt.savefig(f"{path}/SAA_Times.png")
+        plt.close()
     return SatTimes, saa
 
 
@@ -475,63 +455,57 @@ def GetBestGridPos2D(
     ipixlistHR,
     minProbcut,
 ):
-    dp_dV_FOV = []
-    ra = []
-    dec = []
-    newpixfinal = []
-    sum_PGW = []
-    prob1 = prob[newpix]
-    newpix = newpix[np.argsort(prob1)[::-1]]
+    """Greedily maximize new coverage, keeping the whole-field score separately."""
+    names = ("PIX", "PIXRA", "PIXDEC", "PIXFOVPROB", "PIXGAIN")
+    if maxRuns <= 0 or len(newpix) == 0:
+        return Table(names=names, dtype=(int, float, float, float, float))
     rotation = 0
+    newpix = newpix[np.argsort(prob[newpix])[::-1]]
+    lon, lat = hp.pix2ang(reducedNside, newpix, nest=is_nested, lonlat=True)
+    vectors = np.array(hp.pix2vec(reducedNside, newpix, nest=is_nested)).T
 
-    for i in range(len(newpix)):
+    def footprint(index):
         if n_sides == 0:
-            xyzpix = hp.pix2vec(reducedNside, newpix[i], nest=is_nested)
-            # xyzpix = np.column_stack(xyzpix1)
-            ipix_discfull = hp.query_disc(
-                HRnside, xyzpix, np.deg2rad(radius), nest=is_nested
+            return hp.query_disc(
+                HRnside, vectors[index], np.deg2rad(radius), nest=is_nested
             )
-        elif n_sides > 0:
-            theta, phi = hp.pix2ang(reducedNside, newpix[i], nest=is_nested)
-            ra_center = np.rad2deg(phi)
-            dec_center = 90 - np.rad2deg(theta)
-            vertices = Tools.get_regular_polygon_vertices(
-                ra_center, dec_center, radius, n_sides, rotation
-            )
-            ipix_discfull = hp.query_polygon(
-                HRnside, vertices, inclusive=True, nest=is_nested
-            )
-        else:
+        if n_sides < 0:
             raise ValueError("Shape must be 'circle' or 'polygon'.")
-
-        # Probability in the pixels that no earlier position covers, and in
-        # the whole field of view
-        m_ipix_discfull = uncovered(ipixlistHR, ipix_discfull)
-        HRprob = highres[m_ipix_discfull].sum()
-        HRprobf = highres[ipix_discfull].sum()
-
-        if HRprob > minProbcut:
-            # Only a position that is kept covers its pixels
-            mark_covered(ipixlistHR, m_ipix_discfull)
-            sum_PGW.append(HRprob)
-            dp_dV_FOV.append(HRprobf)
-            newpixfinal.append(newpix[i])
-            theta, phi = hp.pix2ang(reducedNside, newpix[i], nest=is_nested)
-            ra.append(np.degrees(phi))  # RA in degrees
-            dec.append(90 - np.degrees(theta))
-
-    if len(dp_dV_FOV) > 0:
-        logger.info(f"Sum_PGW: {sum(sum_PGW)}")
-        cat_pix = Table(
-            [newpixfinal, ra, dec, dp_dV_FOV],
-            names=("PIX", "PIXRA", "PIXDEC", "PIXFOVPROB"),
+        vertices = Tools.get_regular_polygon_vertices(
+            lon[index], lat[index], radius, n_sides, rotation
         )
+        return hp.query_polygon(HRnside, vertices, inclusive=True, nest=is_nested)
 
-        sortcat1 = cat_pix[np.flipud(np.argsort(cat_pix["PIXFOVPROB"]))]
-        first_values = sortcat1[:maxRuns]
+    # Marginal scores can only decrease. Recompute just the leading candidate
+    # until its score beats every remaining upper bound. Store no pixel lists.
+    pending = []
+    for i in range(len(newpix)):
+        gain = highres[uncovered(ipixlistHR, footprint(i))].sum()
+        if gain > minProbcut:
+            pending.append((-gain, i))
+    heapq.heapify(pending)
+    rows = []
+    while pending and len(rows) < maxRuns:
+        _, i = heapq.heappop(pending)
+        pixels = footprint(i)
+        new = uncovered(ipixlistHR, pixels)
+        gain = highres[new].sum()
+        if gain <= minProbcut:
+            continue
+        if pending and (-gain, i) > pending[0]:
+            heapq.heappush(pending, (-gain, i))
+            continue
+        mark_covered(ipixlistHR, new)
+        rows.append((newpix[i], lon[i], lat[i], highres[pixels].sum(), gain))
 
-    else:
-        raise ValueError("No pointing were found with current minProbCut")
+    first_values = Table(
+        rows=rows, names=names, dtype=(int, float, float, float, float)
+    )
+    logger.info(
+        "New probability covered by selected tiles: %s", sum(first_values["PIXGAIN"])
+    )
+    if not rows:
+        return first_values
 
     if doPlot:
         hp.gnomview(
@@ -623,6 +597,10 @@ def GetBestGridPos3D(
     Occultedpixels,
     minProbCut,
 ):
+    if maxRuns <= 0 or not len(cat) or not len(newpix):
+        return Table(
+            names=("PIXRA", "PIXDEC", "PIXFOVPROB"), dtype=(float, float, float)
+        )
     prob1 = prob[newpix]
     galpix = galpix[np.argsort(prob1)[::-1]]
     SelectedGals = galpix
@@ -687,7 +665,9 @@ def GetBestGridPos3D(
         first_values = sortcat[:maxRuns]
 
     else:
-        raise ValueError("No pointing were found with current minProbCut")
+        return Table(
+            names=("PIXRA", "PIXDEC", "PIXFOVPROB"), dtype=(float, float, float)
+        )
 
     if doPlot:
         path = Path(f"{dirName}/GridPlot")

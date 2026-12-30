@@ -20,9 +20,11 @@
 ##################################################################################################
 
 
+import hashlib
 import logging
 import os
 import re
+import tempfile
 import time
 from abc import ABC, abstractmethod
 from urllib.error import HTTPError
@@ -208,15 +210,15 @@ class MapReader(ABC):
         """
         Download the map from a url
 
-        The file is written to the working directory, under the last part of
-        the URL. When the server answers that the map is not there (an HTTP
+        The file is written to the working directory, with a prefix derived
+        from the full URL to separate events with identical file names. When the server answers that the map is not there (an HTTP
         error: the alert can be sent before the map is published), the
         download is attempted again, up to `download_max_nb_try` times in
         total, waiting `time_wait_retry` seconds between two attempts. Any
         other failure ends the download at once.
 
         A file of the same name left by a previous download is replaced when
-        the download succeeds, and used as it is when it fails.
+        the download succeeds, and left untouched on failure.
 
         Parameters
         ----------
@@ -233,31 +235,25 @@ class MapReader(ABC):
         Raises
         ------
         OSError
-            If the map could not be downloaded and no previous file exists.
+            If the map could not be downloaded.
 
         """
 
         download_max_nb_try = max(download_max_nb_try, 1)
 
-        filename = self.url.split("/")[-1]
-        logger.info(f"The filename is {filename}")
-
-        file_exist = os.path.isfile(filename)
-        if file_exist:
-            logger.warning("The file exists, it will be re-downloaded")
-
         if "png" in self.url:  # Change Fermi-GBM url(if png) to fit format
             self.url = self.url.replace("png", "fit")
 
-        # The map is received in another file and renamed once complete: an
-        # interrupted download leaves no truncated map behind and does not
-        # damage the file of a previous download
-        partial_filename = filename + ".part"
-        failure = None
+        # Publish only complete files. A failed transfer never authorizes reuse
+        # of an earlier alert, even if it had the same URL.
+        key = hashlib.sha256(self.url.encode()).hexdigest()[:20]
+        filename = f"{key}-{os.path.basename(urlparse(self.url).path)}"
         for nb_try in range(1, download_max_nb_try + 1):
             try:
-                urlretrieve(self.url, partial_filename)
-                os.replace(partial_filename, filename)
+                with tempfile.TemporaryDirectory(dir=".") as scratch:
+                    partial = os.path.join(scratch, "map.part")
+                    urlretrieve(self.url, partial)
+                    os.replace(partial, filename)
                 return filename
 
             except HTTPError as error:
@@ -270,23 +266,13 @@ class MapReader(ABC):
 
             except Exception as error:  # noqa: BLE001
                 failure = error
-                if not file_exist:
-                    break
-
-            finally:
-                if os.path.isfile(partial_filename):
-                    os.remove(partial_filename)
+                break
 
         message = (
             f"Could not download the map from {self.url} "
             f"({nb_try} attempt{'s' if nb_try > 1 else ''}): {failure}"
         )
-        if not file_exist:
-            raise OSError(message) from failure
-
-        logger.error(message)
-        logger.warning("The existing file will be used")
-        return filename
+        raise OSError(message) from failure
 
 
 class GaussianMapReader(MapReader):
@@ -302,6 +288,8 @@ class GaussianMapReader(MapReader):
         ra_deg = float(obspar.raSource)
         dec_deg = float(obspar.decSource)
         sigma_deg = float(obspar.sigmaSource)
+        if not np.isfinite(sigma_deg) or sigma_deg <= 0:
+            raise ValueError("sigmaSource must be finite and positive")
         self.nside = int(getattr(obspar, "nside", None) or 64)
 
         npix = hp.nside2npix(self.nside)
@@ -431,10 +419,10 @@ class LocProbMapReader(MapReader):
             data = data.astype(float)
             wcs = WCS(hdu.header)
 
-        data[np.isnan(data)] = 0.0
+        data[~np.isfinite(data)] = 0.0
         data[data < 0] = 0.0
         total_prob = np.sum(data)
-        if not total_prob > 0:
+        if not np.isfinite(total_prob) or total_prob <= 0:
             # The normalisation would give a map of NaN
             raise ValueError(f"The image of {filename} has no positive pixel")
         data /= total_prob
@@ -658,7 +646,19 @@ class HealpixMapReader(MapReader):
             coordsys=self.header.get("COORDSYS"),
         )
 
-        quantity = raw_map.data * unit
+        # hp.UNSEEN is finite and can change value in density conversion.
+        data = raw_map.data
+        if mapType == "prob":
+            invalid = ~np.isfinite(data) | (data < 0)
+            if invalid.any():
+                logger.warning(
+                    "Setting %d pixels with invalid probability to zero",
+                    np.count_nonzero(invalid),
+                )
+                data = np.where(invalid, 0.0, data)
+            if not np.any(data > 0):
+                raise ValueError("Map contains no positive probability")
+        quantity = data * unit
         # If unit is dimensionless but we're expecting density, compute manually
         if (
             not unit.is_equivalent(target_unit)
@@ -670,19 +670,6 @@ class HealpixMapReader(MapReader):
             raw_map._density = True
         raw_map._data = quantity.to_value(target_unit)
         raw_map._unit = target_unit
-
-        if mapType == "prob":
-            # A single pixel without a value makes every cumulative
-            # probability NaN, and the localisation region empty
-            invalid = ~np.isfinite(raw_map._data)
-            nb_invalid = np.count_nonzero(invalid)
-            if nb_invalid > 0:
-                logger.warning(
-                    f"{nb_invalid} pixels of the probability map are not finite "
-                    "numbers, their probability is set to zero"
-                )
-                raw_map._data = raw_map._data.copy()
-                raw_map._data[invalid] = 0.0
 
         return raw_map
 

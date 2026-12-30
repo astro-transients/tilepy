@@ -41,7 +41,7 @@ from matplotlib import cm
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 
-from .PointingTools import FilterGalaxies, LoadGalaxies, Tools
+from .PointingTools import LoadGalaxies, Tools, prepare_galaxies, valid_galaxies
 
 __all__ = [
     "EvolutionPlot",
@@ -81,7 +81,7 @@ def LoadPointingFile(tpointingFile):
     -------
     Pointings : astropy.table.Table
         Table containing the pointings with columns: 'Pointing', 'Time',
-        'RA[deg]', and 'DEC[deg]'.
+        'RA[deg]', 'DEC[deg]' and 'Duration' if present.
 
     Notes
     -----
@@ -94,40 +94,23 @@ def LoadPointingFile(tpointingFile):
     """
 
     logger.info(f"Loading pointings from {tpointingFile}")
-    (
-        time1,
-        time2,
-        ra,
-        dec,
-    ) = np.genfromtxt(
-        tpointingFile,
-        usecols=(0, 1, 2, 3),
-        dtype="str",
-        skip_header=1,
-        delimiter=" ",
-        unpack=True,
-    )  # ra, dec in degrees
-    time1 = np.atleast_1d(time1)
-    time2 = np.atleast_1d(time2)
-
-    ra = np.atleast_1d(ra)
-    dec = np.atleast_1d(dec)
-
-    time = []
-    for i, t1 in enumerate(time1):
-        t2 = time2[i]
-        time.append(
-            (t1 + " " + t2.split(":")[0] + ":" + t2.split(":")[1]).split('"')[1]
-        )
-
-    ra = ra.astype(float)
-    dec = dec.astype(float)
-
-    index_list = list(range(len(ra)))
+    # Preserve the accepted duration and UTC seconds. Older files use a
+    # separate date and time or other column names in the same order.
+    data = ascii.read(tpointingFile, format="basic", guess=False)
+    if "Time[UTC]" in data.colnames:
+        times, ra, dec = data["Time[UTC]"], data["RA[deg]"], data["DEC[deg]"]
+    else:
+        first, second, third = data.colnames[:3]
+        times, ra, dec = data[first], data[second], data[third]
+        if len(data) and ":" not in str(times[0]):
+            times = [f"{date} {clock}" for date, clock in zip(times, ra)]
+            ra, dec = data[third], data[data.colnames[3]]
     Pointings = Table(
-        [index_list, time, ra, dec], names=("Pointing", "Time", "RA[deg]", "DEC[deg]")
+        [np.arange(len(data)), times, ra, dec],
+        names=("Pointing", "Time", "RA[deg]", "DEC[deg]"),
     )
-
+    if "Duration" in data.colnames:
+        Pointings["Duration"] = data["Duration"]
     return Pointings
 
 
@@ -605,7 +588,8 @@ def Sortingby(galPointing, name, exposure):
     ]
     gwgalPointing["Target"] = target
     gwgalPointing.rename_column("Pointing", "Id")
-    gwgalPointing["Duration"] = exposure
+    if "Duration" not in gwgalPointing.colnames:
+        gwgalPointing["Duration"] = exposure
 
     gwgalPointing_TH = gwgalPointing[
         "Target", "Id", "RA[deg]", "DEC[deg]", "Time", "Duration"
@@ -686,12 +670,19 @@ def EvolutionPlot(galPointing, tname, ObsArray, obspar):
         GWordered["RA[deg]"], GWordered["DEC[deg]"], frame="icrs", unit=(u.deg, u.deg)
     )
     starts = Time(list(GWordered["Time"]))
-    duration = obspar.duration * u.min
+    duration = (
+        np.asarray(
+            GWordered["Duration"]
+            if "Duration" in GWordered.colnames
+            else np.full(len(starts), obspar.duration)
+        )
+        * u.min
+    )
 
     # Continuous time axis, from the start of the first pointing to the end of
     # the last one, sampled at least every minute
     tstart = starts.min()
-    tstop = starts.max() + duration
+    tstop = (starts + duration).max()
     span = (tstop - tstart).to_value(u.min)
     times = tstart + np.linspace(0, span, int(np.ceil(span)) + 1) * u.min
     altitudes = (
@@ -701,7 +692,7 @@ def EvolutionPlot(galPointing, tname, ObsArray, obspar):
     )
 
     # Time slot during which each pointing is scheduled
-    slots = starts[:, np.newaxis] + np.linspace(0, 1, 21) * duration
+    slots = starts[:, np.newaxis] + np.linspace(0, 1, 21) * duration[:, None]
     slot_altitudes = (
         sources[:, np.newaxis]
         .transform_to(AltAz(obstime=slots, location=obspar.location))
@@ -763,7 +754,9 @@ def _total_galaxy_probability(obspar, skymap, cat):
             "whole catalogue"
         )
         return cat["dp_dV"].sum()
-    return skymap.computeGalaxyProbability(LoadGalaxies(str(galFile)))["dp_dV"].sum()
+    return valid_galaxies(skymap.computeGalaxyProbability(LoadGalaxies(str(galFile))))[
+        "dp_dV"
+    ].sum()
 
 
 def RankingTimes(obspar, skymap, cat, dirName, PointingFile):
@@ -816,11 +809,13 @@ def RankingTimes(obspar, skymap, cat, dirName, PointingFile):
     # Galaxies and probabilities of the scheduler. Computing the probabilities
     # again would drop the weights of the mangrove method.
     if "dp_dV" in cat.colnames:
-        tGals = cat
+        tGals = valid_galaxies(cat)
     else:
-        cat = skymap.computeGalaxyProbability(cat)
-        tGals = FilterGalaxies(cat, obspar.minimumProbCutForCatalogue)
-    sum_dP_dV = _total_galaxy_probability(obspar, skymap, cat)
+        # Adding dp_dV to the caller's raw table would bypass the cut on reuse.
+        tGals = prepare_galaxies(skymap, cat.copy(copy_data=False), obspar)
+    sum_dP_dV = _total_galaxy_probability(obspar, skymap, tGals)
+    if not np.isfinite(sum_dP_dV) or sum_dP_dV <= 0:
+        raise ValueError("Invalid galaxy probability normalization")
     point = ProbabilitiesinPointings3D(
         tGals, point, obspar.FOV, sum_dP_dV, prob, skymap.is_nested, nside
     )

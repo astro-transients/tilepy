@@ -66,7 +66,7 @@ def test_greytime_flag_of_the_scheduled_observatory_is_used(
     """
     # SITE-B is listed first but its night starts ~20 minutes after the
     # requested time, when it is already dark at SITE-A
-    start = datetime.datetime(2024, 7, 5, 23, 0, 0)
+    start = datetime.datetime(2024, 7, 5, 23, 0, 0, tzinfo=datetime.UTC)
     obspars = make_obspars(
         inputs,
         tmp_path,
@@ -128,11 +128,9 @@ def test_previous_pointings_and_max_runs(inputs, tmp_path, is3D, count_previous)
 
     pointings = run(inputs, tmp_path, is3D, obspars, str(pointing_file))
 
-    # maxRuns is per observatory; the two previous pointings are both inside
-    # the region, so they use up two of the three runs when they are counted
-    expected = 1 if count_previous else 3
-    for site in (sc.SITE_A, sc.SITE_B):
-        assert sum(pointings["ObsName"] == site["name"]) == expected
+    # Both previous pointings belong to SITE-A. SITE-B shares coverage only.
+    assert sum(pointings["ObsName"] == "SITE-A") == (1 if count_previous else 3)
+    assert sum(pointings["ObsName"] == "SITE-B") == 3
 
 
 # ---------------------------------------------------------------------------

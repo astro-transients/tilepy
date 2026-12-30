@@ -69,11 +69,11 @@ def test_download_returns_the_file(work_dir, monkeypatch):
 
     filename = Reader().downloadMap(download_max_nb_try=3, time_wait_retry=60)
 
-    assert filename == FILENAME
-    assert (work_dir / FILENAME).read_bytes() == b"the map"
+    assert filename.endswith(FILENAME)
+    assert (work_dir / filename).read_bytes() == b"the map"
     assert server.attempts == 1
     assert server.waits == []
-    assert [path.name for path in work_dir.iterdir()] == [FILENAME]
+    assert [path.name for path in work_dir.iterdir()] == [filename]
 
 
 def test_download_retries_until_the_map_is_there(work_dir, monkeypatch):
@@ -143,38 +143,25 @@ def test_interrupted_download_leaves_no_file(work_dir, monkeypatch):
     assert list(work_dir.iterdir()) == []
 
 
-def test_existing_file_is_used_when_the_download_fails(work_dir, monkeypatch):
-    (work_dir / FILENAME).write_bytes(b"previous map")
-    server = FakeServer(monkeypatch, [not_found(URL)] * 2)
-
-    filename = Reader().downloadMap(download_max_nb_try=2, time_wait_retry=60)
-
-    assert filename == FILENAME
-    assert (work_dir / FILENAME).read_bytes() == b"previous map"
-    assert server.waits == [60]
-
-
-def test_existing_file_survives_an_interrupted_download(work_dir, monkeypatch):
-    (work_dir / FILENAME).write_bytes(b"previous map")
-    broken = (b"half of the m", URLError("Connection reset by peer"))
-    server = FakeServer(monkeypatch, [broken, broken])
-
-    filename = Reader().downloadMap(download_max_nb_try=2, time_wait_retry=60)
-
-    assert (work_dir / filename).read_bytes() == b"previous map"
-    assert [path.name for path in work_dir.iterdir()] == [FILENAME]
-    # A file is there: both attempts are made, without waiting
-    assert server.attempts == 2
-    assert server.waits == []
-
-
-def test_existing_file_is_replaced_by_the_download(work_dir, monkeypatch):
-    (work_dir / FILENAME).write_bytes(b"previous map")
-    FakeServer(monkeypatch, [b"the map"])
-
+@pytest.mark.parametrize("error", [not_found(URL), (b"partial", URLError("reset"))])
+def test_existing_file_is_preserved_but_never_used_on_failure(
+    work_dir, monkeypatch, error
+):
+    FakeServer(monkeypatch, [b"previous map", error])
     filename = Reader().downloadMap()
+    with pytest.raises(OSError):
+        Reader().downloadMap()
+    assert (work_dir / filename).read_bytes() == b"previous map"
+    assert list(work_dir.iterdir()) == [work_dir / filename]
 
-    assert (work_dir / filename).read_bytes() == b"the map"
+
+def test_distinct_events_with_same_basename(work_dir, monkeypatch):
+    FakeServer(monkeypatch, [b"first", b"second", b"updated"])
+    first = Reader().downloadMap()
+    second = Reader(URL.replace("S240915b", "S-other")).downloadMap()
+    assert Reader().downloadMap() == first
+    assert (work_dir / first).read_bytes() == b"updated"
+    assert (work_dir / second).read_bytes() == b"second"
 
 
 def test_png_url_of_fermi_gbm_is_downloaded_as_fits(work_dir, monkeypatch):

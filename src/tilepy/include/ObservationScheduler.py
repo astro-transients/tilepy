@@ -350,7 +350,7 @@ def GetUniversalSchedule(obspar):
                     result["Occultedpixels"],
                     result["first_values"],
                 )
-            if obspar[0].doRank:
+            if obspar[0].doRank and len(SuggestedPointings):
                 PlotAccRegionTimePix(
                     str(dirName),
                     result["AvailablePixPerTime"],
@@ -401,7 +401,7 @@ def GetUniversalSchedule(obspar):
                     result["Occultedpixels"],
                     result["first_values"],
                 )
-            if obspar[0].doRank:
+            if obspar[0].doRank and len(SuggestedPointings):
                 PlotAccRegionTimePix(
                     str(dirName),
                     result["AvailablePixPerTime"],
@@ -550,13 +550,24 @@ def GetUniversalSchedule(obspar):
                         fast_writer=False,
                     )
                     if obs.doRank:
-                        RankingTimes_2D(
-                            obs,
-                            skymap.getMap("prob", obs.HRnside),
-                            skymap.is_nested,
-                            str(dirName),
-                            f"{dirName}/SuggestedPointings_GWOptimisation_{obs.obs_name}.txt",
+                        ranking_dir = dirName / obs.obs_name
+                        ranking_dir.mkdir(exist_ok=True)
+                        pointing_file = str(
+                            dirName
+                            / f"SuggestedPointings_GWOptimisation_{obs.obs_name}.txt"
                         )
+                        if skymap.is3D:
+                            RankingTimes(
+                                obs, skymap, cat, str(ranking_dir), pointing_file
+                            )
+                        else:
+                            RankingTimes_2D(
+                                obs,
+                                skymap.getMap("prob", obs.HRnside),
+                                skymap.is_nested,
+                                str(ranking_dir),
+                                pointing_file,
+                            )
                     if obs.doPlot:
                         PointingPlotting(
                             skymap.getMap("prob", obs.HRnside),
