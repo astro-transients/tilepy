@@ -40,7 +40,6 @@ from astropy.time import Time
 from matplotlib import cm
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
-from sklearn.cluster import AgglomerativeClustering
 
 from .PointingTools import FilterGalaxies, LoadGalaxies, Tools
 
@@ -1067,6 +1066,9 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
         # It needs two pointings: a single one is a cluster
         df["Cluster"] = 0
     else:
+        # Imported here: nothing else in tilepy needs scikit-learn
+        from sklearn.cluster import AgglomerativeClustering
+
         clustering = AgglomerativeClustering(
             n_clusters=None, distance_threshold=1.0
         )  # Distance can be adjusted
