@@ -1622,10 +1622,11 @@ def ComputeProbability2D(
             # plt.show()
             # observatory = co.EarthLocation(lat=-23.271333 * u.deg, lon=16.5 * u.deg, height=1800 * u.m)
 
-            hp.visufunc.projplot(
+            hp.visufunc.projscatter(
                 sortcat["PIXRA"][:1],
                 sortcat["PIXDEC"][:1],
-                "r.",
+                marker=".",
+                color="r",
                 lonlat=True,
                 coord="C",
             )
@@ -1638,21 +1639,13 @@ def ComputeProbability2D(
             separations = skycoord.separation(MaxCoord)
             tempmask = separations < (radius + 0.05 * radius) * u.deg
             tempmask2 = separations > (radius - 0.05 * radius) * u.deg
-            hp.visufunc.projplot(
-                skycoord[tempmask & tempmask2].ra,
-                skycoord[tempmask & tempmask2].dec,
-                "r.",
+            hp.visufunc.projscatter(
+                skycoord[tempmask & tempmask2].ra.deg,
+                skycoord[tempmask & tempmask2].dec.deg,
+                marker=".",
+                color="r",
                 lonlat=True,
                 coord="C",
-                linewidth=0.1,
-            )
-            hp.visufunc.projplot(
-                skycoord[tempmask & tempmask2].ra,
-                skycoord[tempmask & tempmask2].dec,
-                "r.",
-                lonlat=True,
-                coord="C",
-                linewidth=0.1,
             )
 
             if ipixlistOcc is not None:
@@ -1661,13 +1654,13 @@ def ComputeProbability2D(
                     ra2 = np.rad2deg(pp)
                     dec2 = np.rad2deg(0.5 * np.pi - tt)
                     skycoord = co.SkyCoord(ra2, dec2, frame="icrs", unit=(u.deg, u.deg))
-                    hp.visufunc.projplot(
+                    hp.visufunc.projscatter(
                         skycoord.ra.deg,
                         skycoord.dec.deg,
-                        "g.",
+                        marker=".",
+                        color="g",
                         lonlat=True,
                         coord="C",
-                        linewidth=0.1,
                     )
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"{e}: no occulted pixel")
@@ -2067,10 +2060,11 @@ def ComputeProbGalTargeted(
 
         # draw circle of FoV around best fit position
 
-        hp.visufunc.projplot(
-            skycoord[tempmask & tempmask2].ra,
-            skycoord[tempmask & tempmask2].dec,
-            "r.",
+        hp.visufunc.projscatter(
+            skycoord[tempmask & tempmask2].ra.deg,
+            skycoord[tempmask & tempmask2].dec.deg,
+            marker=".",
+            color="r",
             lonlat=True,
             coord="C",
         )
@@ -2094,8 +2088,13 @@ def ComputeProbGalTargeted(
 
         RandomCoord_radec = RandomCoord.transform_to("icrs")
 
-        hp.visufunc.projplot(
-            RandomCoord_radec.ra, RandomCoord_radec.dec, "b.", lonlat=True, coord="C"
+        hp.visufunc.projscatter(
+            RandomCoord_radec.ra.deg,
+            RandomCoord_radec.dec.deg,
+            marker=".",
+            color="b",
+            lonlat=True,
+            coord="C",
         )
         # MOON
 
@@ -2443,10 +2442,11 @@ def ComputeProbPGALIntegrateFoV(
         hp.graticule()
         # draw circle of FoV around best fit position
 
-        hp.visufunc.projplot(
-            skycoord[tempmask & tempmask2].ra,
-            skycoord[tempmask & tempmask2].dec,
-            "r.",
+        hp.visufunc.projscatter(
+            skycoord[tempmask & tempmask2].ra.deg,
+            skycoord[tempmask & tempmask2].dec.deg,
+            marker=".",
+            color="r",
             lonlat=True,
             coord="C",
         )
@@ -2470,8 +2470,13 @@ def ComputeProbPGALIntegrateFoV(
 
         RandomCoord_radec = RandomCoord.transform_to("icrs")
 
-        hp.visufunc.projplot(
-            RandomCoord_radec.ra, RandomCoord_radec.dec, "b.", lonlat=True, coord="C"
+        hp.visufunc.projscatter(
+            RandomCoord_radec.ra.deg,
+            RandomCoord_radec.dec.deg,
+            marker=".",
+            color="b",
+            lonlat=True,
+            coord="C",
         )
         # MOON
 

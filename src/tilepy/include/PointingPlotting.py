@@ -359,8 +359,12 @@ def PlotPointings(
                 location=observatory,
             )
             RandomCoord_radec = RandomCoord.transform_to("icrs")
-            hp.visufunc.projplot(
-                RandomCoord_radec.ra, RandomCoord_radec.dec, "b.", lonlat=True
+            hp.visufunc.projscatter(
+                RandomCoord_radec.ra.deg,
+                RandomCoord_radec.dec.deg,
+                marker=".",
+                color="b",
+                lonlat=True,
             )
             plt.savefig(f"{dirName}/Pointings{j}.png")
 
@@ -781,24 +785,24 @@ def PlotAccRegion(skymap, dirName, reducedNside, Occultedpixels, first_values):
         ra2 = np.rad2deg(pp)
         dec2 = np.rad2deg(0.5 * np.pi - tt)
         skycoord = co.SkyCoord(ra2, dec2, frame="icrs", unit=(u.deg, u.deg))
-        hp.visufunc.projplot(
+        hp.visufunc.projscatter(
             skycoord.ra.deg,
             skycoord.dec.deg,
-            "g.",
+            marker=".",
+            color="g",
             lonlat=True,
             coord="C",
-            linewidth=0.1,
         )
     except Exception as e:  # noqa: BLE001
         logger.error(f"{e}: no occulted pix.")
 
-    hp.visufunc.projplot(
+    hp.visufunc.projscatter(
         first_values["PIXRA"],
         first_values["PIXDEC"],
-        "b.",
+        marker=".",
+        color="b",
         lonlat=True,
         coord="C",
-        linewidth=0.1,
     )
     plt.savefig(f"{path}/Occ_Pointing.png", bbox_inches="tight")
     plt.close()

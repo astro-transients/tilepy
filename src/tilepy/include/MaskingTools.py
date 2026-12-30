@@ -563,24 +563,24 @@ def GetBestGridPos2D(
             ra2 = np.rad2deg(pp)
             dec2 = np.rad2deg(0.5 * np.pi - tt)
             skycoord = co.SkyCoord(ra2, dec2, frame="icrs", unit=(u.deg, u.deg))
-            hp.visufunc.projplot(
+            hp.visufunc.projscatter(
                 skycoord.ra.deg,
                 skycoord.dec.deg,
-                "g.",
+                marker=".",
+                color="g",
                 lonlat=True,
                 coord="C",
-                linewidth=0.1,
             )
         except Exception as e:  # noqa: BLE001
             logger.error(f"{e}: no occulted pix")
 
-        hp.visufunc.projplot(
+        hp.visufunc.projscatter(
             first_values["PIXRA"],
             first_values["PIXDEC"],
-            "b.",
+            marker=".",
+            color="b",
             lonlat=True,
             coord="C",
-            linewidth=0.1,
         )
 
         plt.savefig(f"{path}/Grid_Pointing.png", bbox_inches="tight")
@@ -672,14 +672,14 @@ def GetBestGridPos3D(
         # Select top 100 galaxies with highest dp_dV
         top100 = cat_sorted[:500]
 
-        # Plot with projplot
-        hp.visufunc.projplot(
+        # One collection for all points: projplot makes a line per point
+        hp.visufunc.projscatter(
             top100["RAJ2000"],
             top100["DEJ2000"],
-            "r.",
+            marker=".",
+            color="r",
             lonlat=True,
             coord="C",
-            linewidth=0.1,
         )
 
         try:
@@ -687,25 +687,25 @@ def GetBestGridPos3D(
             ra2 = np.rad2deg(pp)
             dec2 = np.rad2deg(0.5 * np.pi - tt)
             skycoord = co.SkyCoord(ra2, dec2, frame="icrs", unit=(u.deg, u.deg))
-            hp.visufunc.projplot(
+            hp.visufunc.projscatter(
                 skycoord.ra.deg,
                 skycoord.dec.deg,
-                "g.",
+                marker=".",
+                color="g",
                 lonlat=True,
                 coord="C",
-                linewidth=0.1,
             )
 
         except Exception as e:  # noqa: BLE001
             logger.error(f"{e}: No occulted pix")
 
-        hp.visufunc.projplot(
+        hp.visufunc.projscatter(
             first_values["PIXRA"],
             first_values["PIXDEC"],
-            "b.",
+            marker=".",
+            color="b",
             lonlat=True,
             coord="C",
-            linewidth=0.1,
         )
         plt.savefig(f"{path}/Grid_Pointing.png")
         plt.close()
