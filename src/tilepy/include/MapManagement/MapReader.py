@@ -491,6 +491,21 @@ class HealpixMapReader(MapReader):
         return name
 
     def identifyColumns(self):
+        """
+        Find the columns of the probability and of the distance layers.
+
+        The probability is the column named ``PROB``, ``PROBABILITY``,
+        ``PROBDENSITY`` or ``T`` (the name given by healpy), or the only
+        column of the table whatever its name. Without unit it is a
+        probability per pixel, except ``PROBDENSITY`` which is per steradian.
+
+        Raises
+        ------
+        ValueError
+            If no column can be taken for the probability.
+
+        """
+
         header = self.header
         nb_column = header["TFIELDS"]
         self.offset_column = 1 if "TTYPE0" not in header else 0
@@ -500,13 +515,24 @@ class HealpixMapReader(MapReader):
         self.id_dist_mean = self.id_dist_sigma = self.id_dist_norm = None
         self.unit_dist_mean = self.unit_dist_sigma = self.unit_dist_norm = None
 
-        for i in range(self.offset_column, nb_column + self.offset_column):
-            colname = header.get(f"TTYPE{i}")
+        columns = range(self.offset_column, nb_column + self.offset_column)
+        names = [header.get(f"TTYPE{i}") for i in columns]
+        for i, colname in zip(columns, names):
             unit = header.get(f"TUNIT{i}")
+            if isinstance(unit, str) and unit.strip().lower() == "unknown":
+                # What the HEALPix library writes for a map without unit
+                unit = None
 
-            if colname in ["PROB", "T", "PROBABILITY", "PROBDENSITY"]:
+            if colname in ["PROB", "T", "PROBABILITY", "PROBDENSITY"] or (
+                nb_column == 1
+            ):
                 self.id_prob = i
-                self.unit_prob = u.Unit(unit) if unit else u.dimensionless_unscaled
+                if unit:
+                    self.unit_prob = u.Unit(unit)
+                elif colname == "PROBDENSITY":
+                    self.unit_prob = u.Unit("sr^-1")
+                else:
+                    self.unit_prob = u.dimensionless_unscaled
             elif colname == "DISTMU":
                 self.id_dist_mean = i
                 self.unit_dist_mean = u.Unit(unit) if unit else u.Mpc
@@ -517,7 +543,14 @@ class HealpixMapReader(MapReader):
                 self.id_dist_norm = i
                 self.unit_dist_norm = u.Unit(unit) if unit else u.Unit("Mpc^-2")
 
-        if self.unit_prob and self.unit_prob.is_equivalent(u.Unit("pix^-1")):
+        if self.id_prob is None:
+            raise ValueError(
+                f"No probability column in {self.skymap_filename}: its columns "
+                f"are {', '.join(map(str, names))}, the probability is expected "
+                "in PROB, PROBABILITY, PROBDENSITY or T"
+            )
+
+        if self.unit_prob.is_equivalent(u.Unit("pix^-1")):
             self.unit_prob = u.dimensionless_unscaled
 
         self.prob_density = not self.unit_prob.is_equivalent(u.dimensionless_unscaled)
@@ -578,6 +611,19 @@ class HealpixMapReader(MapReader):
             raw_map._density = True
         raw_map._data = quantity.to_value(target_unit)
         raw_map._unit = target_unit
+
+        if mapType == "prob":
+            # A single pixel without a value makes every cumulative
+            # probability NaN, and the localisation region empty
+            invalid = ~np.isfinite(raw_map._data)
+            nb_invalid = np.count_nonzero(invalid)
+            if nb_invalid > 0:
+                logger.warning(
+                    f"{nb_invalid} pixels of the probability map are not finite "
+                    "numbers, their probability is set to zero"
+                )
+                raw_map._data = raw_map._data.copy()
+                raw_map._data[invalid] = 0.0
 
         return raw_map
 

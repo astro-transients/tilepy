@@ -241,6 +241,152 @@ def test_units_of_the_file_are_converted(skymap_files):
     )
 
 
+def flat_probability(seed=21, nside=4):
+    prob = np.random.default_rng(seed).uniform(0.0, 1.0, hp.nside2npix(nside))
+    return prob / prob.sum()
+
+
+@pytest.mark.parametrize("column", ["TEMPERATURE", "I_STOKES", "PDF"])
+def test_single_column_is_the_probability_whatever_its_name(tmp_path, column):
+    prob = flat_probability()
+    path = write_table(
+        tmp_path / "map.fits", [(column, "D", None, prob)], "RING", {"NSIDE": 4}
+    )
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    assert not reader.has3D
+    assert not reader.prob_density
+    density = reader.getMap("prob")
+    assert density.scheme == "RING"
+    np.testing.assert_allclose(density.data, prob / hp.nside2pixarea(4), rtol=1e-14)
+
+
+def test_single_column_of_any_name_keeps_its_unit(tmp_path):
+    density = flat_probability() / hp.nside2pixarea(4)
+    columns = [("LOCALISATION", "D", "sr-1", density)]
+    path = write_table(tmp_path / "map.fits", columns, "NESTED", {"NSIDE": 4})
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    assert reader.prob_density
+    np.testing.assert_allclose(reader.getMap("prob").data, density, rtol=1e-14)
+
+
+def test_file_without_a_probability_column_is_refused(tmp_path):
+    prob = flat_probability()
+    columns = [("SIGNAL", "D", None, prob), ("BACKGROUND", "D", None, prob)]
+    path = write_table(tmp_path / "map.fits", columns, "NESTED", {"NSIDE": 4})
+
+    with pytest.raises(ValueError, match="probability") as error:
+        HealpixMapReader(make_obspar(path))
+
+    assert "SIGNAL" in str(error.value)
+    assert "BACKGROUND" in str(error.value)
+
+
+def test_probability_density_column_without_unit_is_per_steradian(tmp_path):
+    # Multi-order: with pixels of different sizes a density taken for a
+    # probability per pixel gives another map, not only another normalisation
+    multiorder = write_multiorder(tmp_path / "with_unit.fits")
+    with fits.open(multiorder) as hdulist:
+        table = hdulist[1].data
+        columns = [
+            ("UNIQ", "K", None, np.array(table["UNIQ"])),
+            ("PROBDENSITY", "D", None, np.array(table["PROBDENSITY"])),
+        ]
+    path = write_table(tmp_path / "without_unit.fits", columns, "NUNIQ")
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    assert reader.prob_density
+    np.testing.assert_array_equal(
+        reader.getMap("prob").data,
+        HealpixMapReader(make_obspar(multiorder)).getMap("prob").data,
+    )
+
+
+@pytest.mark.parametrize("column", ["PROB", "PROBABILITY", "T"])
+def test_probability_column_without_unit_is_per_pixel(tmp_path, column):
+    prob = flat_probability()
+    path = write_table(
+        tmp_path / "map.fits", [(column, "D", None, prob)], "NESTED", {"NSIDE": 4}
+    )
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    assert not reader.prob_density
+    np.testing.assert_allclose(
+        reader.getMap("prob").data, prob / hp.nside2pixarea(4), rtol=1e-14
+    )
+
+
+def test_unit_unknown_of_the_healpix_library_is_no_unit(tmp_path):
+    # The HEALPix C++ and Fortran tools write TUNIT = 'unknown'
+    prob = flat_probability()
+    rng = np.random.default_rng(5)
+    columns = [
+        ("PROB", "D", "unknown", prob),
+        ("DISTMU", "D", "unknown", rng.uniform(50.0, 400.0, prob.size)),
+        ("DISTSIGMA", "D", "unknown", rng.uniform(5.0, 80.0, prob.size)),
+        ("DISTNORM", "D", "unknown", rng.uniform(1e-6, 1e-4, prob.size)),
+    ]
+    path = write_table(tmp_path / "map.fits", columns, "NESTED", {"NSIDE": 4})
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    assert reader.has3D
+    assert not reader.prob_density
+    np.testing.assert_allclose(
+        reader.getMap("prob").data, prob / hp.nside2pixarea(4), rtol=1e-14
+    )
+    np.testing.assert_array_equal(reader.getMap("distMean").data, columns[1][3])
+    assert reader.getMap("distNorm").unit == u.Unit("Mpc^-2")
+
+
+def test_pixels_without_a_valid_probability_are_empty(tmp_path, caplog):
+    prob = flat_probability()
+    valid = prob.copy()
+    prob[[17, 80]] = np.nan
+    prob[101] = np.inf
+    valid[[17, 80, 101]] = 0.0
+    columns = [("PROBABILITY", "D", None, prob)]
+    path = write_table(tmp_path / "map.fits", columns, "NESTED", {"NSIDE": 4})
+    obspar = make_obspar(path)
+    obspar.algorithm = "2D"
+    obspar.minimumProbCutForCatalogue = 0.01
+
+    with caplog.at_level("WARNING"):
+        density = HealpixMapReader(obspar).getMap("prob")
+
+    np.testing.assert_allclose(density.data, valid / hp.nside2pixarea(4), rtol=1e-14)
+    assert "3 pixels" in caplog.text
+    # One such pixel used to make the localisation region empty
+    skymap = SkyMap(obspar, HealpixMapReader(obspar))
+    region = skymap.getPixIdArea(0.9)
+    assert 100 < region.size < prob.size
+    assert not np.isin([17, 80, 101], region).any()
+    assert skymap.getArea(0.9).value > 0
+
+
+def test_distance_layers_keep_their_infinite_values(tmp_path):
+    # ligo.skymap stores DISTMU = inf where there is no distance information
+    prob = flat_probability()
+    dist_mu = np.full(prob.size, 100.0)
+    dist_mu[:50] = np.inf
+    columns = [
+        ("PROB", "D", "pix-1", prob),
+        ("DISTMU", "D", "Mpc", dist_mu),
+        ("DISTSIGMA", "D", "Mpc", np.full(prob.size, 20.0)),
+        ("DISTNORM", "D", "Mpc-2", np.full(prob.size, 1e-4)),
+    ]
+    path = write_table(tmp_path / "map.fits", columns, "NESTED", {"NSIDE": 4})
+
+    reader = HealpixMapReader(make_obspar(path))
+
+    np.testing.assert_array_equal(reader.getMap("distMean").data, dist_mu)
+
+
 def test_distance_of_the_event_is_in_the_header(skymap_files):
     reader = HealpixMapReader(make_obspar(skymap_files["multiorder_3d"]))
 
