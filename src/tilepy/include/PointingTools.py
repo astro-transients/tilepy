@@ -99,6 +99,10 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+# Altitude of the Sun in degrees at regular times, per site and block of time.
+# Filled and used by Tools._SunIsUp
+_SUN_ALT_SAMPLES = {}
+
 
 class Tools:
     """
@@ -143,42 +147,100 @@ class Tools:
 
         """
 
-        sunAlt = Tools.SunAlt(obsTime, obspar)
-        moonAlt = Tools.MoonAlt(obsTime, obspar)
-        SunDown = obspar.sunDown
-        MoonDown = obspar.moonDown
-
-        if sunAlt > SunDown:
+        if Tools._SunIsUp(obsTime, obspar):
             return False
 
-        return not (moonAlt > MoonDown)
+        return not (Tools.MoonAlt(obsTime, obspar) > obspar.moonDown)
 
     @classmethod
     def IsGreyness(cls, obsTime, obspar):
         """
-        Return True if the sky meets the greyness (twilight) constraints for observation.
+        Return True if the sky meets the grey-time constraints for observation.
 
-        So check if the Sun and Moon are in the grey twilight regime.
+        The Sun has to be below ``sunDown`` and the Moon below ``moonGrey``.
+        While the Moon is above ``moonDown``, its phase must not exceed
+        ``moonPhase``.
 
         """
 
-        # SUN altitude
-        sunAlt = Tools.SunAlt(obsTime, obspar)
-        # MOON altitude
+        if Tools._SunIsUp(obsTime, obspar):
+            return False
         moonAlt = Tools.MoonAlt(obsTime, obspar)
-        # MOON azimuth
-        # moonAz = Tools.MoonAz(obsTime,obsSite)
-        # MOON phase
-        moonPhase = Tools.MoonPhase(obsTime, obspar)
-        SunDown = obspar.sunDown
-        MoonDown = obspar.moonDown
-        MoonGrey = obspar.moonGrey
-        MoonPhase = obspar.moonPhase
-        if sunAlt > SunDown:
+        if moonAlt > obspar.moonGrey:
             return False
-        if moonAlt > MoonGrey:
+        return not (
+            Tools.MoonPhase(obsTime, obspar) > obspar.moonPhase
+            and moonAlt > obspar.moonDown
+        )
+
+    # The altitude of the Sun is sampled every _SUN_STEP seconds, in blocks of
+    # _SUN_BLOCK seconds counted from _EPOCH (see _SunIsUp)
+    _SUN_STEP = 600
+    _SUN_BLOCK = 21600
+    _EPOCH = datetime.datetime(1970, 1, 1)
+
+    @classmethod
+    def _SunIsUp(cls, obsTime, obspar):
+        """
+        Return True if the Sun is above ``obspar.sunDown``.
+
+        The value is that of ``Tools.SunAlt(obsTime, obspar) > obspar.sunDown``.
+        One call of SunAlt takes about 10 ms, nearly all of it regardless of the
+        number of times, and the schedulers ask for many times of the same
+        night. The altitude is therefore computed once per site for blocks of
+        six hours, and SunAlt is only called for the times at which these
+        samples cannot tell on which side of the limit the Sun is.
+        """
+        sunDown = obspar.sunDown
+        if not isinstance(obsTime, datetime.datetime):
+            return bool(Tools.SunAlt(obsTime, obspar) > sunDown)
+
+        # Naive times are UTC, as for astropy
+        if obsTime.utcoffset() is None:
+            seconds = (obsTime - cls._EPOCH).total_seconds()
+        else:
+            epoch = cls._EPOCH.replace(tzinfo=datetime.UTC)
+            seconds = (obsTime - epoch).total_seconds()
+        block, offset = divmod(seconds, cls._SUN_BLOCK)
+
+        key = (obspar.location.value.tobytes(), block)
+        samples = _SUN_ALT_SAMPLES.get(key)
+        if samples is None:
+            start = cls._EPOCH + datetime.timedelta(seconds=block * cls._SUN_BLOCK)
+            times = Time(
+                [
+                    start + datetime.timedelta(seconds=k * cls._SUN_STEP)
+                    for k in range(cls._SUN_BLOCK // cls._SUN_STEP + 1)
+                ],
+                scale="utc",
+            )
+            frame = AltAz(obstime=times, location=obspar.location)
+            samples = get_body("sun", times).transform_to(frame).alt.deg.tolist()
+            if len(_SUN_ALT_SAMPLES) >= 256:
+                _SUN_ALT_SAMPLES.clear()
+            _SUN_ALT_SAMPLES[key] = samples
+
+        position = offset / cls._SUN_STEP
+        index = min(int(position), len(samples) - 2)
+        before, after = samples[index], samples[index + 1]
+
+        # The altitude changes by less than 15.1 deg per hour, i.e. 1.26 deg in
+        # half a step: no crossing between two samples that are both further
+        # than that from the limit, on the same side
+        if min(before, after) - sunDown > 1.5:
+            return True
+        if sunDown - max(before, after) > 1.5:
             return False
-        return not (moonPhase > MoonPhase and moonAlt > MoonDown)
+
+        # Away from the zenith and the nadir the altitude is smooth: below
+        # 46.5 deg its second derivative is less than 10 deg/h^2 and the
+        # linear interpolation is off by less than 0.035 deg
+        if max(abs(before), abs(after)) <= 45.0:
+            altitude = before + (position - index) * (after - before)
+            if abs(altitude - sunDown) > 0.1:
+                return altitude > sunDown
+
+        return bool(Tools.SunAlt(obsTime, obspar) > sunDown)
 
     @classmethod
     def MoonPhase(cls, obsTime, obspar):
@@ -311,39 +373,35 @@ class Tools:
         return nextMoonset
 
     @classmethod
+    def _TrustingSun(cls, condition, obsTime, obspar):
+        """
+        Step from ``obsTime`` in minutes until ``condition`` is fulfilled.
+
+        The search goes on until the end of the UTC day of ``obsTime`` and,
+        on the day of the next sunrise, until the hour of that sunrise. The
+        time at which it stops is returned, whether the condition is fulfilled
+        or not.
+        """
+        time = obsTime
+        nextSunrise = None
+        while not condition(time, obspar):
+            if not (time.hour >= obsTime.hour and time.day == obsTime.day):
+                if nextSunrise is None:
+                    nextSunrise = Tools.NextSunrise(obsTime, obspar)
+                if not (time.hour <= nextSunrise.hour and time.day == nextSunrise.day):
+                    break
+            time = time + datetime.timedelta(minutes=1)
+        return time
+
+    @classmethod
     def TrustingDarknessSun(cls, obsTime, obspar):
-        DarkObsTime = obsTime
-        referencetime = obsTime
-        while not Tools.IsDarkness(DarkObsTime, obspar) and (
-            (
-                DarkObsTime.hour >= referencetime.hour
-                and DarkObsTime.day == referencetime.day
-            )
-            or (
-                DarkObsTime.hour <= Tools.NextSunrise(referencetime, obspar).hour
-                and DarkObsTime.day == Tools.NextSunrise(referencetime, obspar).day
-            )
-        ):
-            DarkObsTime = DarkObsTime + datetime.timedelta(minutes=1)
-        return DarkObsTime
+        """Step from ``obsTime`` in minutes until it is dark, see ``_TrustingSun``."""
+        return Tools._TrustingSun(Tools.IsDarkness, obsTime, obspar)
 
     @classmethod
     def TrustingGreynessSun(cls, obsTime, obspar):
-        GreyObsTime = obsTime
-        referencetime = obsTime
-        while not Tools.IsGreyness(GreyObsTime, obspar) and (
-            (
-                GreyObsTime.hour >= referencetime.hour
-                and GreyObsTime.day == referencetime.day
-            )
-            or (
-                GreyObsTime.hour <= Tools.NextSunrise(referencetime, obspar).hour
-                and GreyObsTime.day == Tools.NextSunrise(referencetime, obspar).day
-            )
-        ):
-            GreyObsTime = GreyObsTime + datetime.timedelta(minutes=1)
-            # print(Tools.IsDarkness(DarkObsTime,obsSite))
-        return GreyObsTime
+        """Step from ``obsTime`` in minutes until grey time, see ``_TrustingSun``."""
+        return Tools._TrustingSun(Tools.IsGreyness, obsTime, obspar)
 
     @classmethod
     def UTCtoNamibia(cls, UTCtime):
