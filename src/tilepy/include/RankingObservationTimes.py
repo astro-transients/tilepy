@@ -23,6 +23,7 @@
 
 import datetime
 import logging
+import re
 from pathlib import Path
 
 import astropy.coordinates as co
@@ -31,7 +32,6 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import six
 from astropy import units as u
 from astropy.coordinates import AltAz, SkyCoord, get_body
 from astropy.io import ascii
@@ -40,16 +40,9 @@ from astropy.time import Time
 from matplotlib import cm
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
-from six.moves import configparser
 from sklearn.cluster import AgglomerativeClustering
 
 from .PointingTools import FilterGalaxies, Tools
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
-import re
 
 __all__ = [
     "EvolutionPlot",

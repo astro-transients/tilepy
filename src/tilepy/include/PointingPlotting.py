@@ -26,25 +26,17 @@ from pathlib import Path
 import astropy.coordinates as co
 import healpy as hp
 import ligo.skymap.io.fits as lf
+import matplotlib.colors as mcolors
+import matplotlib.dates as mdates
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import six
 from astropy import units as u
 from astropy.coordinates import SkyCoord
-from six.moves import configparser
+from matplotlib.patches import Circle
 
 from .PointingTools import TransformRADec
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
-
-import matplotlib.colors as mcolors
-import matplotlib.dates as mdates
-from matplotlib.patches import Circle
 
 __all__ = [
     "LoadPointings",

@@ -26,10 +26,8 @@ import astropy.coordinates as co
 import healpy as hp
 import numpy as np
 import pytz
-import six
 from astropy import units as u
 from astropy.table import Table
-from six.moves import configparser
 
 from tilepy.progress import report
 
@@ -69,12 +67,6 @@ from .PointingTools import (
     TransformPixToRaDec,
     TransformRADecToPix,
 )
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
-
 
 utc = pytz.UTC
 ############################################

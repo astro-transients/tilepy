@@ -21,20 +21,13 @@
 
 #####################################################################
 # Packages
+from configparser import ConfigParser
 from pathlib import Path
 
-import six
 from astropy import units as u
 from astropy.coordinates import EarthLocation
-from six.moves import configparser
 
 from .UserConstraints import LoadUserConstraints
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
-
 
 __all__ = ["ObservationParameters", "set_gaussian_source"]
 

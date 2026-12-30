@@ -35,7 +35,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytz
-import six
 import tables
 from astropy import units as u
 from astropy.coordinates import AltAz, Angle, EarthLocation, SkyCoord, get_body
@@ -44,7 +43,6 @@ from astropy.time import Time
 from gdpyc import DustMap
 from ligo.skymap.postprocess import find_greedy_credible_levels
 from pytz import timezone
-from six.moves import configparser
 from skyfield import almanac
 from skyfield.api import E, Loader, N, load, wgs84
 from skyfield.jpllib import SpiceKernel
@@ -60,11 +58,6 @@ from ._fast import (
     unit_vectors,
 )
 from .UserConstraints import EvaluateUserConstraints
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
 
 __all__ = [
     "ComputePGalinFOV",

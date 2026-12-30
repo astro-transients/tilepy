@@ -31,13 +31,11 @@ import astropy.coordinates as co
 import healpy as hp
 import matplotlib.pyplot as plt
 import numpy as np
-import six
 from astropy import units as u
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_body
 from astropy.table import Table
 from astropy.time import Time
 from numpy import ma
-from six.moves import configparser
 
 from ._fast import (
     MARGIN,
@@ -50,11 +48,6 @@ from ._fast import (
 )
 from .PointingTools import GetSatelliteTime, Tools
 from .UserConstraints import EvaluateUserConstraints
-
-if six.PY2:
-    ConfigParser = configparser.SafeConfigParser
-else:
-    ConfigParser = configparser.ConfigParser
 
 __all__ = [
     "FulfillsRequirement",
