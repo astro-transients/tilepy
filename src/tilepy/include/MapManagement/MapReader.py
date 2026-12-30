@@ -22,6 +22,7 @@
 
 import logging
 import os
+import re
 import time
 import traceback
 from abc import ABC, abstractmethod
@@ -72,6 +73,32 @@ class SimpleHealpixMap:
             self.data, nside_out=nside, order_in="NESTED", order_out=scheme.upper()
         )
         return SimpleHealpixMap(downgraded_data, nside, ordering=scheme)
+
+
+def _gracedb_superevent(url):
+    """
+    Identifier of the superevent of a file of the GraceDB API.
+
+    The files of a superevent are at
+    ``https://gracedb.ligo.org/api/superevents/<superevent>/files/<file>``.
+
+    Returns
+    -------
+    superevent : str or None
+        The identifier, None if ``url`` is not such a location.
+
+    """
+
+    location = urlparse(url)
+    path = location.path.split("/")
+    if (
+        location.netloc == "gracedb.ligo.org"
+        and path[1:3] == ["api", "superevents"]
+        and len(path) > 3
+        and path[3]
+    ):
+        return path[3]
+    return None
 
 
 def create_map_reader(obspar):
@@ -198,7 +225,7 @@ class GaussianMapReader(MapReader):
     def __init__(self, obspar):
         self.mode = "gaussian"
         obspar.mode = self.mode
-        self.name_event = getattr(obspar, "event_name", "gaussian_event")
+        self.name_event = getattr(obspar, "event_name", None) or "gaussian_event"
         self.has3D = False
         self.prob_density = True
 
@@ -256,7 +283,7 @@ class LocProbMapReader(MapReader):
     def __init__(self, obspar):
         self.mode = "locprob"
         obspar.mode = self.mode
-        self.name_event = getattr(obspar, "event_name", "locprob_event")
+        self.name_event = getattr(obspar, "event_name", None) or "locprob_event"
         self.has3D = False
         self.prob_density = True
 
@@ -366,9 +393,57 @@ class HealpixMapReader(MapReader):
         self.name_event = obspar.event_name
 
     def getSourceName(self):
-        if "OBJECT" in self.fits_map[self.id_hdu_map].header:
-            return self.fits_map[self.id_hdu_map].header["OBJECT"]
-        return "undefined"
+        """
+        Name of the event, from the headers of the map and where it comes from.
+
+        The ``OBJECT`` keyword of the map is used by default. Three kinds of
+        maps are named differently:
+
+        - IceCube maps have no ``OBJECT``: the name is ``<RUNID>_<EVENTID>``;
+        - LIGO/Virgo/KAGRA maps downloaded from GraceDB are named after the
+          superevent of the URL (e.g. ``S240915b``). ``OBJECT`` is the
+          identifier of one of its events (``G...``), not the name the alert
+          was sent with;
+        - Fermi-GBM maps use the name of the GBM products, ``bn<yymmddfff>``,
+          instead of ``GRB<yymmddfff>``.
+
+        Returns
+        -------
+        name : str
+            Name of the event, ``"undefined"`` if the map does not tell.
+
+        """
+
+        header = self.fits_map[self.id_hdu_map].header
+        primary_header = self.fits_map[0].header
+
+        name = str(header.get("OBJECT", "")).strip() or "undefined"
+
+        if (
+            header.get("SENDER") == "IceCube Collaboration"
+            and "RUNID" in header
+            and "EVENTID" in header
+        ):
+            name = f"{header['RUNID']}_{header['EVENTID']}"
+
+        if "LIGO/Virgo/KAGRA" in str(header.get("ORIGIN", "")) and self.is_remote:
+            name = _gracedb_superevent(self.url) or name
+
+        if primary_header.get("TELESCOP") == "GLAST":
+            burst_name = str(
+                header.get("OBJECT") or primary_header.get("OBJECT") or ""
+            ).strip()
+            if burst_name:
+                name = burst_name.replace("GRB", "bn")
+            else:
+                # Last resort: the GBM products have the name in the file name
+                in_file_name = re.search(
+                    r"bn\d{9}", os.path.basename(self.skymap_filename)
+                )
+                if in_file_name:
+                    name = in_file_name.group()
+
+        return name
 
     def identifyColumns(self):
         header = self.fits_map[self.id_hdu_map].header
