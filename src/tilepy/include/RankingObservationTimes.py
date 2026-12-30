@@ -963,13 +963,11 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
         prob = skymap.getMap("prob", obspar.HRnside)
 
         df = pd.read_csv(output_file, sep="\t")
-        ra = df["RA[deg]"].values
         skycoords = SkyCoord(
             ra=df["RA[deg]"].values * u.deg,
             dec=df["DEC[deg]"].values * u.deg,
             frame="icrs",
         )
-        ranks = np.arange(len(ra))
 
         # Plot HEALPix map with its own color map, in a new figure
         hp.gnomview(
@@ -1009,11 +1007,6 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
         plt.close()
 
     if obspar.doPlot:
-        try:
-            prob_column = "PGW" if "PGW" in pre_df.columns else "PGal"
-        except Exception:  # noqa: BLE001
-            raise ValueError("Neither PGW nor PGal column found")
-
         # Coordinates
         pre_coords = SkyCoord(
             ra=pre_df["RA[deg]"].values * u.deg,
@@ -1194,12 +1187,6 @@ def PlotAccRegionTimePix(dirName, pixels_by_time, ProbaTime, times):
 
     plt.figure(figsize=(10, 6))
 
-    # Collect all times where any pixel is available
-    all_times = set()
-    for pixel, data in sorted_pixels:
-        all_times.update(data["times"])
-    all_times = sorted(all_times)
-
     # Plot pixels
     colors = plt.cm.tab20(np.linspace(0, 1, len(sorted_pixels)))
     for y_index, (pixel, data) in enumerate(sorted_pixels):
@@ -1244,12 +1231,6 @@ def PlotAccRegionTimeRadec(
     sorted_pixels = sorted(pixel_availability.items(), key=lambda x: x[1]["prob"])
 
     plt.figure(figsize=(10, 6))
-
-    # Collect all times where any pixel is available
-    all_times = set()
-    for _, data in sorted_pixels:
-        all_times.update(data["times"])
-    all_times = sorted(all_times)
 
     yticks = []
     yticklabels = []
