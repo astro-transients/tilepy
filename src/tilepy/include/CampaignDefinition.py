@@ -35,7 +35,7 @@ __all__ = ["ObservationParameters", "check_durations", "set_gaussian_source"]
 TIME_RESOLUTIONS = ("minutes", "seconds")
 
 
-def check_durations(obspar):
+def check_durations(obspar, space=None):
     """
     Check the exposure lengths of an observatory before it is scheduled.
 
@@ -46,12 +46,20 @@ def check_durations(obspar):
     length. A satellite needs a positive ``duration``; without ``minDuration``
     its exposures are never shortened. A grid has no times and is not checked.
 
+    Parameters
+    ----------
+    obspar : ObservationParameters
+        The observatory.
+    space : bool, optional
+        Apply the rule of a satellite whatever ``obspar.base`` is (the
+        schedulers of the satellites do).
+
     Raises
     ------
     ValueError
         If a length is missing, zero, negative or not a number.
     """
-    base = getattr(obspar, "base", None)
+    base = "space" if space else getattr(obspar, "base", None)
     if base == "grid":
         return
     name = getattr(obspar, "obs_name", None) or "the observatory"

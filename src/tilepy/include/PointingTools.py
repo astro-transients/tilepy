@@ -1508,6 +1508,105 @@ def GetSatellitePositions(satellite_name, t):
     return satellitePosition, satelliteLocation
 
 
+def saa_passages(satellite, start, stop, threshold_nT, datasetDir, igrfcoeffs=None):
+    """
+    Passages of a satellite through the South Atlantic Anomaly.
+
+    The test is the one of `Tools.is_in_saa_opt`: the geomagnetic field at the
+    position of the satellite is weaker than ``threshold_nT``. It is made every
+    10 seconds between ``start`` and ``stop`` and every second around each
+    change, so that the two ends of a passage are known to the second. A
+    passage shorter than 10 seconds can fall between two tests.
+
+    Parameters
+    ----------
+    satellite : skyfield.sgp4lib.EarthSatellite
+        The satellite.
+    start, stop : datetime.datetime
+        The period to search. UTC is assumed if they have no timezone.
+    threshold_nT : float
+        Field strength in nT below which the satellite is in the SAA. Zero
+        disables the test.
+    datasetDir : str
+        Directory of the IGRF coefficient file.
+    igrfcoeffs : str, optional
+        Name of the IGRF coefficient file, ``igrf13coeffs.txt`` by default.
+
+    Returns
+    -------
+    list of (datetime.datetime, datetime.datetime)
+        One pair per passage, in time order: the last tested time before the
+        satellite enters and the first tested time after it has left. An
+        exposure may end at the first and another may start at the second.
+        A passage under way at ``start`` or at ``stop`` is cut there.
+    """
+    start, stop = Observer._as_utc_datetime(start), Observer._as_utc_datetime(stop)
+    if not threshold_nT or stop <= start:
+        return []
+    model = _igrf.load_model(str(Path(datasetDir) / (igrfcoeffs or "igrf13coeffs.txt")))
+    # The field changes by about 0.1 nT per day: one set of coefficients
+    g, h = _igrf.coefficients_at(model, start + (stop - start) / 2)
+    seconds = start.second + start.microsecond / 1e6
+
+    def inside(offsets):
+        """Whether the satellite is in the SAA, ``offsets`` seconds after start."""
+        flags = np.empty(len(offsets), dtype=bool)
+        for first in range(0, len(offsets), 4000):  # bounds the memory
+            part = slice(first, first + 4000)
+            time = _timescale().utc(
+                start.year,
+                start.month,
+                start.day,
+                start.hour,
+                start.minute,
+                seconds + offsets[part],
+            )
+            subpoint = satellite.at(time).subpoint()
+            field = _igrf.field_strength(
+                subpoint.latitude.degrees,
+                subpoint.longitude.degrees,
+                subpoint.elevation.km,
+                g,
+                h,
+            )
+            flags[part] = field < threshold_nT
+        return flags
+
+    span = (stop - start).total_seconds()
+    coarse = np.append(np.arange(0.0, span, 10.0), span)
+    flags = inside(coarse)
+    changes = np.flatnonzero(flags[1:] != flags[:-1])
+    # Every second between the two tests around each change
+    fine = np.unique(
+        np.concatenate(
+            [np.arange(np.floor(coarse[i]) + 1, coarse[i + 1]) for i in changes]
+            or [np.empty(0)]
+        )
+    )
+    fine = fine[~np.isin(fine, coarse)]
+    offsets = np.concatenate([coarse, fine])
+    order = np.argsort(offsets)
+    offsets, flags = offsets[order], np.concatenate([flags, inside(fine)])[order]
+
+    passages = []
+    entry = None
+    for i, flag in enumerate(flags):
+        if flag and entry is None:
+            entry = offsets[max(i - 1, 0)]
+        elif not flag and entry is not None:
+            passages.append((entry, offsets[i]))
+            entry = None
+    if entry is not None:
+        passages.append((entry, span))
+    return [
+        (
+            start + datetime.timedelta(seconds=float(left)),
+            start + datetime.timedelta(seconds=float(right)),
+        )
+        for left, right in passages
+    ]
+
+
 def GetBestNSIDE(ReducedNSIDE, HRnside, fov):
     if isinstance(HRnside, int) and HRnside > 0 and (HRnside & (HRnside - 1)) == 0:
         max_nside = HRnside

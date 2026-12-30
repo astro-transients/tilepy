@@ -23,7 +23,6 @@ import datetime
 import heapq
 import logging
 from collections import Counter
-from itertools import pairwise
 
 import astropy.coordinates as co
 import healpy as hp
@@ -70,6 +69,7 @@ from .PointingTools import (
     exposure_minutes,
     prepare_galaxies,
     previous_fields,
+    saa_passages,
 )
 from .UserConstraints import EvaluateUserConstraints
 
@@ -843,22 +843,78 @@ def _vetoes(obs):
     )
 
 
-def _site_runs(obs, start, deadline, remaining):
-    """Yield usable runs in this site's first window, split at veto boundaries."""
-    step = datetime.timedelta(minutes=obs.duration)
-    minimum = datetime.timedelta(minutes=obs.minDuration or 0)
+def _saa_passages(obs, start, stop):
+    """Passages of the satellite ``obs`` through the SAA between two times."""
+    if not obs.SAAThreshold:
+        return []
+    return saa_passages(
+        GetSatelliteName(obs.obs_name, obs.stationsurl),
+        start,
+        stop,
+        obs.SAAThreshold,
+        obs.datasetDir,
+        getattr(obs, "igrfcoeffs", None),
+    )
+
+
+def _blocked(intervals):
+    """The union of time intervals, as a sorted list of separate intervals."""
+    merged = []
+    for left, right in sorted(intervals):
+        if merged and left <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], right))
+        else:
+            merged.append((left, right))
+    return merged
+
+
+def _site_runs(obs, start, deadline, remaining, step=None, blocked=()):
+    """
+    Yield the exposures of one observatory, as ``(start, obs, minutes)``.
+
+    Exposures follow each other from ``start`` to ``deadline``. One rule holds
+    for everything that interrupts them: the veto windows of the observatory,
+    the intervals of ``blocked`` (the passages of a satellite through the SAA)
+    and, on the ground, the end of the dark or grey time. An exposure that
+    would run into an interruption is shortened to end where it starts if at
+    least ``minDuration`` is left, and otherwise the next exposure starts
+    where the interruption ends. A satellite without ``minDuration`` only
+    takes complete exposures.
+
+    Parameters
+    ----------
+    obs : ObservationParameters
+        The observatory.
+    start, deadline : datetime.datetime
+        First possible start and latest possible end, with a timezone.
+    remaining : dict
+        Number of exposures each observatory may still take. The caller
+        lowers it when an exposure is used; the generator stops at zero.
+    step : datetime.timedelta, optional
+        Length of a complete exposure, ``obs.duration`` minutes by default.
+    blocked : iterable of (datetime.datetime, datetime.datetime), optional
+        Intervals without observation, in addition to the veto windows.
+    """
+    if step is None:
+        step = datetime.timedelta(minutes=obs.duration)
     if step <= datetime.timedelta(0):
         raise ValueError("Observation duration must be positive")
-    vetoes = _vetoes(obs)
+    space = obs.base == "space"
+    minimum = datetime.timedelta(minutes=obs.minDuration or 0)
+    if space and not obs.minDuration:
+        minimum = step
+    minimum = min(minimum, step)
+    nominal = step.total_seconds() / 60
+    blocked = _blocked([*_vetoes(obs), *blocked])
     check = Tools.CheckWindowGrey if obs.useGreytime else Tools.CheckWindow
     visible = Tools.IsGreyness if obs.useGreytime else Tools.IsDarkness
     while remaining[obs] > 0 and start < deadline:
-        if obs.base != "space" and not check(start, obs):
+        if not space and not check(start, obs):
             break
         end = min(start + step, deadline)
-        for left, right in vetoes:
+        for left, right in blocked:
             if start < right and end > left:
-                if left - start >= minimum and left > start:
+                if left > start and left - start >= minimum:
                     end = left
                 else:
                     start = right
@@ -866,7 +922,7 @@ def _site_runs(obs, start, deadline, remaining):
                 break
         if end is None:
             continue
-        if obs.base != "space" and not visible(end, obs):
+        if not space and not visible(end, obs):
             # The minimum fits, but the full exposure would cross dawn/moonrise.
             lo, hi = 0, int((end - start).total_seconds())
             while hi - lo > 1:
@@ -876,9 +932,10 @@ def _site_runs(obs, start, deadline, remaining):
                 else:
                     hi = mid
             end = start + datetime.timedelta(seconds=lo)
-        if end <= start or end - start < min(step, minimum):
+        if end <= start or end - start < minimum:
             break
-        yield start, obs, exposure_minutes((end - start).total_seconds() / 60, obs)
+        minutes = (end - start).total_seconds() / 60
+        yield start, obs, exposure_minutes(minutes, obs, nominal)
         start = end
 
 
@@ -893,10 +950,10 @@ def _campaign_runs(obsparameters, requested, previous, remaining):
         charged = previous[site.obs_name] + previous[None] if site.countPrevious else 0
         remaining[site] = max(0, site.maxRuns - charged)
         # A site that starts late in the 24-hour search can still complete its night.
-        deadline = (initial if site.base == "space" else start) + datetime.timedelta(
-            days=1
-        )
-        runs.append(_site_runs(site, start, deadline, remaining))
+        space = site.base == "space"
+        deadline = (initial if space else start) + datetime.timedelta(days=1)
+        passages = _saa_passages(site, start, deadline) if space else ()
+        runs.append(_site_runs(site, start, deadline, remaining, blocked=passages))
     return heapq.merge(*runs, key=lambda run: run[0])
 
 
@@ -992,15 +1049,8 @@ def PGWinFoV_NObs(
             if key not in satellites:
                 satellites[key] = GetSatelliteName(*key)
             satellite = satellites[key]
+            # No exposure of the satellite overlaps a passage through the SAA
             sat_time = GetSatelliteTime(satellite, time)
-            if Tools.is_in_saa_opt(
-                satellite,
-                sat_time,
-                obspar.SAAThreshold,
-                obspar.datasetDir,
-                getattr(obspar, "igrfcoeffs", None),
-            ):
-                continue
             position, location = GetSatellitePositions(satellite, sat_time)
             visible, _, occulted = OccultationCut(
                 prob, skymap.is_nested, reducedNside, time, obspar, position, location
@@ -1147,8 +1197,28 @@ def PGalinFoV_NObs(
 
 
 def _space_visibility(obs, start, prob, nside, nested, pixels, directory):
-    """Visibility of candidate centres at each orbit sample, excluding the SAA."""
+    """
+    The exposures of a satellite and the candidate centres visible in each.
+
+    The exposures are those of `_site_runs`: one per time step from ``start``
+    until ``duration`` minutes later, outside the veto windows and the
+    passages through the SAA. A centre can be observed in an exposure if it
+    is not occulted when the exposure starts and when it ends.
+
+    Returns
+    -------
+    times, saa : list
+        The regular time samples and their SAA flags, for the SAA plot and
+        table (`SAA_Times`).
+    runs : list of (datetime.datetime, float)
+        Start and length in minutes of each exposure.
+    slots : numpy.ndarray of bool
+        ``slots[i, j]``: centre ``pixels[j]`` can be observed in exposure i.
+    occulted : numpy.ndarray of int
+        Pixels occulted at the start or the end of at least one exposure.
+    """
     satellite = GetSatelliteName(obs.obs_name, obs.stationsurl)
+    step = _space_time_step(obs)
     times, saa = SAA_Times(
         obs.duration,
         start,
@@ -1156,42 +1226,48 @@ def _space_visibility(obs, start, prob, nside, nested, pixels, directory):
         satellite,
         [],
         [],
-        _space_time_step(obs),
+        step,
         obs.doPlot,
         directory,
         obs.datasetDir,
         obs.SAAThreshold,
         getattr(obs, "igrfcoeffs", None),
     )
-    visible = np.zeros((len(times), len(pixels)), dtype=bool)
-    occulted = np.zeros(len(prob), dtype=bool)
-    for i, time in enumerate(times):
-        if saa[i]:
-            continue
-        position, location = GetSatellitePositions(
-            satellite, GetSatelliteTime(satellite, time)
+    first = Observer._as_utc_datetime(start)
+    stop = first + datetime.timedelta(minutes=obs.duration)
+    runs = [
+        (begin, minutes)
+        for begin, _, minutes in _site_runs(
+            obs, first, stop, {obs: 1}, step, _saa_passages(obs, first, stop)
         )
-        _, masked, _ = OccultationCut(
-            prob, nested, nside, time, obs, position, location
-        )
-        occulted |= masked.mask
-        visible[i] = ~masked.mask[pixels]
+    ]
 
-    # One exposure per time step. Both endpoints must be usable. The last
-    # sample closes the last interval and cannot start another exposure.
-    slots = visible[:-1] & visible[1:]
-    for left, right in _vetoes(obs):
-        for i, (begin, end) in enumerate(pairwise(times)):
-            if (
-                Observer._as_utc_datetime(begin) < right
-                and Observer._as_utc_datetime(end) > left
-            ):
-                slots[i] = False
-    return times, saa, slots, np.flatnonzero(occulted)
+    occulted = np.zeros(len(prob), dtype=bool)
+    hidden = {}  # the end of an exposure is often the start of the next one
+
+    def hidden_at(time):
+        if time not in hidden:
+            position, location = GetSatellitePositions(
+                satellite, GetSatelliteTime(satellite, time)
+            )
+            _, masked, _ = OccultationCut(
+                prob, nested, nside, time, obs, position, location
+            )
+            occulted[masked.mask] = True
+            hidden[time] = masked.mask[pixels]
+        return hidden[time]
+
+    slots = np.zeros((len(runs), len(pixels)), dtype=bool)
+    for i, (begin, minutes) in enumerate(runs):
+        end = begin + datetime.timedelta(minutes=minutes)
+        slots[i] = ~(hidden_at(begin) | hidden_at(end))
+    return times, saa, runs, slots, np.flatnonzero(occulted)
 
 
 def _grid(skymap, obs, history, directory, gal_file=None, start=None):
     """Build the same grid for standalone tiling and for a satellite campaign."""
+    if start is not None:
+        check_durations(obs, space=True)
     nested = skymap.is_nested
     high_nside, nside = GetBestNSIDE(obs.reducedNside, obs.HRnside, obs.FOV)
     prob = skymap.getMap("prob", nside)
@@ -1225,6 +1301,7 @@ def _grid(skymap, obs, history, directory, gal_file=None, start=None):
             gal_file,
             [],
             [],
+            [],
             np.empty((0, 0), bool),
             np.array([], int),
             np.array([], int),
@@ -1232,7 +1309,7 @@ def _grid(skymap, obs, history, directory, gal_file=None, start=None):
 
     occulted = np.array([], dtype=int)
     if start is not None:
-        times, saa, slots, occulted = _space_visibility(
+        times, saa, runs, slots, occulted = _space_visibility(
             obs, start, prob, nside, nested, pixels, directory
         )
         # Exclude permanently unavailable centres before they can consume a
@@ -1304,14 +1381,20 @@ def _grid(skymap, obs, history, directory, gal_file=None, start=None):
     if start is None:
         return grid
     return _assign_space_slots(
-        grid, obs, nside, nested, gal_file, times, saa, slots, pixels, occulted
+        grid, obs, nside, nested, gal_file, times, saa, runs, slots, pixels, occulted
     )
 
 
 def _assign_space_slots(
-    grid, obs, nside, nested, gal_file, times, saa, slots, pixels, occulted
+    grid, obs, nside, nested, gal_file, times, saa, runs, slots, pixels, occulted
 ):
-    """Choose one unused field per valid interval, retaining the visibility diagnostics."""
+    """
+    Choose one unused field per exposure, retaining the visibility diagnostics.
+
+    ``TestTime``, ``AvailablePixPerTime`` and ``ProbaTime`` of the result have
+    one entry per exposure of ``runs``; ``SatTimes`` and ``saa`` are the
+    regular time samples of the SAA table.
+    """
     grid_pixels = hp.ang2pix(
         nside, grid["PIXRA"], grid["PIXDEC"], nest=nested, lonlat=True
     )
@@ -1327,8 +1410,9 @@ def _assign_space_slots(
             best = options[0]  # grid is already in priority order
             used[best] = True
             chosen.append(best)
-            starts.append(_to_the_second(times[i]).strftime(TIME_FORMAT))
-            durations.append((times[i + 1] - times[i]).total_seconds() / 60)
+            begin, minutes = runs[i]
+            starts.append(_to_the_second(begin).strftime(TIME_FORMAT))
+            durations.append(minutes)
     fields = grid[np.asarray(chosen, dtype=int)]
     score = "PGal" if gal_file is not None else "PGW"
     pointings = Table(
@@ -1347,7 +1431,7 @@ def _assign_space_slots(
         "saa": saa,
         "first_values1": grid,
         "first_values": fields,
-        "TestTime": times[:-1],
+        "TestTime": [_to_the_second(begin) for begin, _ in runs],
         "AvailablePixPerTime": [grid_pixels[mask] for mask in available],
         "ProbaTime": [weights[mask] for mask in available],
         "Occultedpixels": occulted,

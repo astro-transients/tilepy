@@ -403,13 +403,11 @@ def test_space_fields_have_individually_usable_slots(inputs, tmp_path, dimension
     assert any(result["saa"]) and not all(result["saa"])
     seen = set()
     for row in table:
+        # One entry of the diagnostics per exposure (tests/test_SpaceRuns.py
+        # checks the exposures against the SAA)
         t = dt.datetime.fromisoformat(row["Time[UTC]"])
-        i = result["SatTimes"].index(t)
-        assert not any(result["saa"][i : i + 2])
-        assert (
-            t + dt.timedelta(minutes=float(row["Duration"]))
-            == result["SatTimes"][i + 1]
-        )
+        i = result["TestTime"].index(t)
+        assert 0 < row["Duration"] <= 3
         pix = hp.ang2pix(
             result["reducedNside"],
             row["RA[deg]"],
