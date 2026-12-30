@@ -1886,6 +1886,27 @@ def FindMatchingCoords(option, radec1, radec2, is_nested, reducedNside):
     return unmatched_rows
 
 
+def _read_catalogue(tgalFile, columns, rows_per_block=100_000):
+    """
+    Columns of the galaxy catalogue as an Astropy Table.
+
+    The table is read in blocks of rows: the catalogue has about 25 columns,
+    among them the names of the galaxies, and reading it whole takes several
+    times the memory of the columns that are used.
+    """
+    with tables.open_file(tgalFile, mode="r") as h5file:
+        catalogue = h5file.root.catalog
+        selected = {
+            name: np.empty(catalogue.nrows, dtype=catalogue.dtype[name])
+            for name in columns
+        }
+        for start in range(0, catalogue.nrows, rows_per_block):
+            block = catalogue.read(start, start + rows_per_block)
+            for name in columns:
+                selected[name][start : start + len(block)] = block[name]
+    return Table(selected, copy=False)
+
+
 def LoadGalaxies(tgalFile):
     """
     Load galaxy catalog as an Astropy Table
@@ -1893,10 +1914,7 @@ def LoadGalaxies(tgalFile):
 
     logger.info(f"Loading galaxy catalogue from {tgalFile}")
 
-    # Load data
-    h5file = tables.open_file(tgalFile, mode="r")
-    tcat = Table(h5file.root.catalog.read()[["no_GLADE", "RA", "Dec", "d_L", "B_mag"]])
-    h5file.close()
+    tcat = _read_catalogue(tgalFile, ["no_GLADE", "RA", "Dec", "d_L", "B_mag"])
 
     # Rename column to match naming scheme
     tcat.rename_columns(
@@ -1913,12 +1931,7 @@ def LoadGalaxies_SteMgal(tgalFile):
 
     logger.info(f"Loading galaxy catalogue from {tgalFile}")
 
-    # Load data
-    h5file = tables.open_file(tgalFile, mode="r")
-    tcat = Table(
-        h5file.root.catalog.read()[["no_GLADE", "RA", "Dec", "d_L", "B_mag", "mass"]]
-    )
-    h5file.close()
+    tcat = _read_catalogue(tgalFile, ["no_GLADE", "RA", "Dec", "d_L", "B_mag", "mass"])
 
     # Rename column to match naming scheme
     tcat.rename_columns(
@@ -1933,7 +1946,11 @@ def FilterGalaxies(catalog, MinimumProbCutForCatalogue):
     """
     Filters galaxies to only keep the highest probabilities ones
     """
-    min_prob_cut = catalog["dp_dV"] > MinimumProbCutForCatalogue * max(catalog["dp_dV"])
+    # nanmax: like the builtin max, a galaxy without a probability does not
+    # decide the cut
+    min_prob_cut = catalog["dp_dV"] > MinimumProbCutForCatalogue * np.nanmax(
+        catalog["dp_dV"]
+    )
     Gals = catalog[min_prob_cut]
     # return array with list of Galaxies passing cuts, ordered by p-value
 
