@@ -343,6 +343,30 @@ def GetObservationPeriod(inputtime0, msource, obspar):
 
 
 def GetVisibility(time, radecs, maxZenith, obsLoc):
+    """
+    Altitude of a position at the start of each pointing of a schedule.
+
+    Parameters
+    ----------
+    time : sequence of str
+        Start of the pointings, as ``"YYYY-MM-DD HH:MM"``, with optional
+        seconds.
+    radecs : astropy.coordinates.SkyCoord
+        The position.
+    maxZenith : float
+        Maximum zenith angle of the observations, in degrees.
+    obsLoc : astropy.coordinates.EarthLocation
+        Location of the observatory.
+
+    Returns
+    -------
+    window : str
+        First and last of the times at which the position is above the zenith
+        angle cut, as ``"HH:MM:SS-HH:MM:SS"``. Empty if there is none.
+    altitude : list of float
+        Altitude of the position in degrees at each time, and 30 minutes
+        after the last one.
+    """
     visibility = []
     altitude = []
 
@@ -376,9 +400,15 @@ def GetVisibility(time, radecs, maxZenith, obsLoc):
         #    visibility.append(auxtime)
         altitude.append(thisaltaz.alt.value)
 
-    window = (
-        visibility[0].strftime("%H:%M:%S") + "-" + visibility[-1].strftime("%H:%M:%S")
-    )
+    if visibility:
+        window = (
+            visibility[0].strftime("%H:%M:%S")
+            + "-"
+            + visibility[-1].strftime("%H:%M:%S")
+        )
+    else:
+        # Never above the zenith angle cut at these times
+        window = ""
     return window, altitude
 
 

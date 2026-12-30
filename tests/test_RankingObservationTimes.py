@@ -18,6 +18,7 @@ from tilepy.include.PointingTools import getdate
 from tilepy.include.RankingObservationTimes import (
     EvolutionPlot,
     GetObservationPeriod,
+    GetVisibility,
     VisibilityWindow,
 )
 
@@ -49,6 +50,8 @@ START = getdate("2024-06-16 00:30:00")
 SOURCE = SkyCoord(240.0, 20.0, unit="deg")
 # Position still high in the sky at dawn
 SOURCE_AT_DAWN = SkyCoord(300.0, 30.0, unit="deg")
+# Position that rises above the zenith angle cut around 03:45 UTC
+SOURCE_RISING = SkyCoord(20.0, 20.0, unit="deg")
 
 
 @pytest.fixture
@@ -146,6 +149,43 @@ def test_visibility_window_computes_each_period_once(make_obspar, monkeypatch):
     assert list(result["Observation window"]) == ["start-->end"] * 2
     assert u.allclose(result["Array of zenith angles"], [20.0, 22.0] * u.deg)
     assert "Zenith angles in steps" in result.colnames
+
+
+def test_get_visibility_below_the_zenith_cut(make_obspar):
+    obspar = make_obspar()
+    times = ["2024-06-16 02:30", "2024-06-16 02:50"]
+
+    window, altitudes = GetVisibility(
+        times, SOURCE_RISING, obspar.maxZenith, obspar.location
+    )
+
+    # Below the cut at the start of the pointings and 30 minutes after the
+    # last one: there is no window, instead of an IndexError
+    assert window == ""
+    assert len(altitudes) == len(times) + 1
+    assert all(0 < altitude < 90 - obspar.maxZenith for altitude in altitudes)
+
+
+def test_visibility_window_of_a_pointing_below_the_zenith_cut(make_obspar):
+    pointings = Table(
+        {
+            "Pointing": [0, 1],
+            "Time": ["2024-06-16 02:30", "2024-06-16 02:50"],
+            "RA[deg]": [SOURCE.ra.deg, SOURCE_RISING.ra.deg],
+            "DEC[deg]": [SOURCE.dec.deg, SOURCE_RISING.dec.deg],
+        }
+    )
+    obspar = make_obspar()
+
+    result = VisibilityWindow(START, pointings, obspar, ".")
+
+    # The second position is too low during the pointings. Its observation
+    # window starts later, when it is above the zenith angle cut.
+    assert np.all(result["Zenith angles in steps"][1] < 90 - obspar.maxZenith)
+    first, second = (window.split("-->") for window in result["Observation window"])
+    assert "2024-06-16 02:10:00" < first[0] < "2024-06-16 02:20:00"
+    assert "2024-06-16 03:35:00" < second[0] < "2024-06-16 03:50:00"
+    assert "2024-06-16 04:30:00" < first[1] == second[1] < "2024-06-16 04:45:00"
 
 
 def test_evolution_plot_time_axis_is_continuous(make_obspar, tmp_path):
