@@ -4,10 +4,10 @@
 |---|---|
 | Branch | `claude/dreamy-hamilton-js0cgg` |
 | Base | `master` at `b8304b0` (2026-12-21) |
-| Commits | 62, listed in [section 8](#8-commit-index); the commit that adds this file is the 63rd |
+| Commits | 62, listed in [section 8](#8-commit-index); the commit that adds this file is the 63rd. The commits after it are listed in [section 11](#117-checks-of-this-section) |
 | Date of this document | 2026-12-30 |
 
-**Follow-up to the review** — [Section 10](#10-follow-up-fixes-from-the-code-review) covers the 19 fixes, 809 passing offline tests, updated reference schedules and new medium and large measurements.
+**Follow-up to the review** — [Section 10](#10-follow-up-fixes-from-the-code-review) covers the 19 fixes of a second review, with updated reference schedules and new medium and large measurements. [Section 11](#11-review-of-the-follow-up-fixes-and-corrections-to-them) reviews these fixes and lists what was corrected afterwards; where the two differ, section 11 holds.
 
 This document supports the code review of the branch.
 It records what a review of `src/tilepy/include`, the command line, the tests, the packaging and the CI found, how serious each finding is, what was changed and how the change was checked.
@@ -15,7 +15,7 @@ Findings that were *not* fixed are in [section 5](#5-findings-not-fixed-and-open
 
 ## 1. Summary
 
-The original review below describes the draft at `b5450ef`. For the current results see [section 10](#10-follow-up-fixes-from-the-code-review).
+The original review below describes the draft at `b5450ef`. For the current results see [section 10](#10-follow-up-fixes-from-the-code-review) and [section 11](#11-review-of-the-follow-up-fixes-and-corrections-to-them).
 
 The scheduling loops repeated work that does not depend on the time step, and kept the observed pixels in Python lists.
 Removing that makes the nine benchmark cases whose schedule is unchanged 8 to 12 times faster. Three grid and space cases gain more, but their schedule changes as well, so their times do not compare like for like ([section 7](#7-measurements)).
@@ -712,7 +712,7 @@ The commit messages hold the full measurements.
 
 ## 5. Findings not fixed and open decisions
 
-These were the open findings on the original draft. OPEN-5, OPEN-7, OPEN-8 and OPEN-9 were addressed in [section 10](#10-follow-up-fixes-from-the-code-review).
+These were the open findings on the original draft. OPEN-5, OPEN-7, OPEN-8 and OPEN-9 were addressed in [section 10](#10-follow-up-fixes-from-the-code-review); [section 11.6](#116-statements-of-the-earlier-sections-that-no-longer-hold) says how far.
 `OPEN-1` to `OPEN-5` affect results and need a decision by someone who knows the instruments.
 
 #### OPEN-1 `SAAThreshold` in the Swift example
@@ -869,7 +869,7 @@ The second regression was never pushed on its own: no CI run falls between `504e
 
 #### DEV-8 Commits that can be left out
 
-Each of these reverts cleanly at the head of the branch:
+Each of these reverts cleanly on the original draft (`ea01555`). They no longer do after the follow-up of section 10, which rewrites the same functions:
 
 | Commit | Entry | Reason to consider leaving it out |
 |---|---|---|
@@ -1180,3 +1180,177 @@ python -m pytest -q tests/test_ReviewRegressions.py tests/test_GridPositions.py
 python benchmarks/bench_schedulers.py --scale medium
 python benchmarks/bench_schedulers.py --scale large
 ```
+
+## 11. Review of the follow-up fixes, and corrections to them
+
+[Section 10](#10-follow-up-fixes-from-the-code-review) was written with commit `469abf5`, which fixes 19 findings of a second review.
+This section is the review of that commit: whether each finding is real, whether its fix is right, what else it changed, and what was corrected afterwards.
+"Draft" is `ea01555`, the branch before the follow-up; "follow-up" is `469abf5`.
+
+**Result.** 18 of the 19 findings are faults of the draft; the other one (17) is a limit that the draft listed as open. Every fix does what it describes.
+The follow-up also changed outputs beyond the findings (time formats, columns of schedule and ranking files) and removed the reuse of an earlier download; these were corrected.
+One fix was incomplete: a satellite could still be scheduled inside the South Atlantic Anomaly.
+The corrections follow nine decisions of the maintainers, listed in [11.2](#112-corrections).
+
+### 11.1 The 19 findings
+
+"Real" means that the test of the follow-up fails on the draft for the stated reason, or that a script reproduces the fault there.
+"Checked" names a test that does not use the tests of the follow-up.
+
+| Review | Real on the draft | Fix: checked how | Verdict |
+|---|---|---|---|
+| 1, 4 Downloads | Yes. A file of another event with the same name was used, and a foreign `.part` file was removed. | Read; four download tests rewritten. | Correct for the separation of events and the atomic download. Refusing an earlier file of the *same* URL was not asked for and broke runs without network: restored (`bc3ed37`). |
+| 18 Unusable maps | Yes. A map with `UNSEEN` pixels summed to −4.9·10³⁰ and gave a 90% area of 470.0 instead of 459.9 deg²; negative pixels were kept. | Five valid maps (three LVK multi-order maps, two synthetic): identical arrays at four resolutions before and after. Maps with NaN, infinite, negative and `UNSEEN` pixels: sum 1 after. | Correct. A map without any positive pixel is now an error (`Map contains no positive probability`); it used to give an empty map. |
+| 5 Unusable galaxy weights | Yes. One NaN distance gave no pointing (integrated) or NaN `Pgal` (targeted). | The schedule with NaN distances equals the schedule of the catalogue without these rows. | Correct. NaN *coordinates* are not covered ([11.5](#115-open-points)). |
+| 13 Mangrove weights | Yes. `Pgal` reached 1.5093 for a 20° field; the largest possible value was 1.978. | New weights are exactly half the old ones for all 935 selected galaxies; same order of the galaxies. | Correct and justified ([11.3](#113-measurements)). |
+| 3 Ranking changed the catalogue | Yes. The ranking added a column to the caller's table; a second ranking gave other values (0.1006 instead of 0.0929). | Ranking twice gives the schedule's values twice; the table is unchanged. | Correct. |
+| 2 Candidates of the integrated strategy | Yes. With a Moon distance limit of 30°–45° the first pointing was at 02:00 instead of 22:30. | 84 single-site schedules before and after ([11.3](#113-measurements)). | Correct. It also changes integrated schedules in dark time by a few fields. |
+| 6 Start of the night | Yes. 2 of 108 cases started a night late. | 108 cases (6 sites, dark and grey time, 9 dates) against a search second by second: 0 differ. | Correct. |
+| 7, 8 Several observatories | Yes. Every site used `maxRuns` and `countPrevious` of the first one; pointings were not committed in time order. | Budgets of 3/7, 7/3, 1/20 and 0/5 are each respected; three sites over a full night: rows in time order, no overlap within a site. | Correct. It changes every campaign whose sites have different `maxRuns` ([11.4](#114-changes-of-behaviour-that-are-kept)). |
+| 9 Excluded time windows | Yes. A run ended 3 minutes inside an excluded window. | 24 schedules with random windows, 714 runs, 38 shortened: none overlaps a window, the dawn or another run of its site. | Correct. The follow-up also wrote seconds and fractional durations to the ranking files and added a column to two of them: corrected (`60925f3`, `19fa7e8`). |
+| 10 Ranking of a 3D campaign | Yes. The files of the last site overwrote the others, with `Pgal` 0. | Files of each site are in their own directory; `Pgal` equals the schedule. | Correct. The location of the ranking files changes ([11.4](#114-changes-of-behaviour-that-are-kept)). |
+| 14 Second round below the cut | Yes. | Read. The test has 18 second-round rows, the smallest at 0.0158 for a cut of 0.015. | Correct. |
+| 12 One space or grid configuration | Yes. From the command line a grid configuration wrote the ground schedule to `PGinFoV/`. | The same command now writes the grid to `GetBestTiles2D/`. | Correct. The command line guide still described the old rule: corrected (`d05343d`). |
+| 15, 16 Budget and history of the grid | Yes. A spent budget gave 320 or 245 rows or an `IndexError`; the 3D grid ignored previous pointings. | Runs with `maxRuns = 0` and with `minProbcut = 0.9`, grid and space, 2D and 3D. | Correct. An empty schedule now ends with exit code 0 and writes no file; files of an earlier run in the same directory stay. |
+| 17 Order of the grid positions | A known limit (`OPEN-7`), not a fault. | 432 configurations against a plain search of the best remaining position at every step: largest difference 9·10⁻¹⁹. | Correct for 2D; the 3D grid still orders by the whole field. The new output column was not needed: removed (`13cfdd0`). |
+| 11 Space scheduler | Yes. A satellite that is always inside the SAA got 30 pointings; a 90 minute window gave none; a threshold of 0 without `datasetDir` failed. | Every exposure against an independent SAA calculation ([11.3](#113-measurements)). | The new design works. The SAA was tested at the ends of fixed steps only, and at the start only for a satellite in a campaign: corrected (`b8a2816`). |
+| 19 Occulted pixels | Yes. In the 90 minute case the list held 4,599,339 entries for 196,608 different pixels, all those of the map. | Peak memory of the 90 minute case: 714 → 318 MiB here (macOS, section 10: 769 → 354). | Correct. |
+
+### 11.2 Corrections
+
+| Decision of the maintainers | Change | Commit |
+|---|---|---|
+| One time format | Every schedule writes `Time[UTC]` as `YYYY-MM-DD HH:MM:SS`. The space schedule of the follow-up used the ISO form with `T`. | `13cfdd0` |
+| No new output column unless needed | `PGW_added` removed from the grid schedule; `PGW` is the probability in the whole field, as before. | `13cfdd0` |
+| Bring back the download fallback | When the download fails, the file of an earlier download of the same URL is used, with a warning. The name still starts with a hash of the URL, so the file of another event can never be taken. | `bc3ed37` |
+| Minutes by default, seconds on request | Ranking files write `HH:MM` again. `Duration` is in whole minutes: a shortened run is rounded down, so it never passes a window or the dawn. `timeResolution = seconds` in `[general]` gives exact durations and seconds in the ranking files. Schedule files keep `HH:MM:SS` in both cases. | `60925f3` |
+| `minDuration = 0` is not allowed | A ground observatory needs `minDuration > 0` and `duration > 0`. A value of zero or less written in a configuration file is refused when the file is read; a missing one when a schedule is asked for. A satellite without `minDuration` (the Swift example) takes complete exposures only. | `60925f3` |
+| SAA like the end of the night | A passage through the SAA is found to the second and treated as an excluded window: an exposure is shortened to end at the entry if `minDuration` is left, otherwise it starts at the exit. The dedicated space scheduler and a satellite in a campaign use the same run generator as the ground observatories. | `b8a2816` |
+| Mangrove: keep if justified | Kept, see 11.3. | — |
+| Map cleaning: keep if correct | Kept, see 11.3. | — |
+| 3D candidates: what is the result | Measured, see 11.3. | — |
+
+Found by the review itself and fixed:
+
+| Finding | Change | Commit |
+|---|---|---|
+| A `FoV` column with a masked or empty value stopped the run with `could not convert string to float`; a file with tabs or commas gave an unclear error. | The field of view of the observatory is used; the error names the file and the line. | `d05343d` |
+| `RankingObservationTimes_Complete.txt` and `_forShifters.txt` had a new `Duration` column. | Removed. The alerter file has always had this column and now carries the duration of each run. | `19fa7e8` |
+| `RankingObservations_Space.txt` and `_AI_Space.txt` repeated `Time[UTC]` and `Duration` of the schedule, in an order that contradicts them. | The space rankings keep their earlier columns. | `19fa7e8` |
+| Rules that no test covered: which observatory a previous pointing is counted for, alone and in a campaign; the field of view taken from the file; the directory of the rankings; the shape of a previous grid field; negative galaxy weights. Of nine deliberately wrong copies of the follow-up, seven passed all 809 tests, one failed reference schedules only and one failed a single ranking test. | `tests/test_CampaignPrevious.py`, `tests/test_GalaxyWeights.py` and one test in `tests/test_PreviousFields.py`. Each of the seven copies now fails at least one of them. | `19fa7e8` |
+| Three tests of the follow-up could not fail for the fault they are named after: two accepted either an error or a clean map, one accepted any start before a valid time. | They assert the result: the invalid value is left out and the map sums to 1; the start is 23:59:41, the first second at which an observation can begin. | `19fa7e8` |
+
+One deviation from the decision on `minDuration`: the check at the reading of the configuration file applies to values that are written there. Five existing tests read partial files without these options, so a missing option is refused by the schedulers instead.
+
+### 11.3 Measurements
+
+**Mangrove weights.** The old weight was `P + a·P·G`, with `a` chosen so that the second term sums to the sum of `P` as well. The weights therefore summed to twice the sum of `P`, while `Pgal` is divided by the sum of `P` alone. The new weight is half of it. Order of the galaxies and relative weights are the same; `Pgal` of a field is half its former value and cannot exceed 1. Consequence for users of mangrove: `minProbcut` is compared with a value that is half as large as before, so a cut tuned on the old values keeps fewer pointings.
+
+**Map cleaning before the unit conversion.** Arrays of the five valid maps are identical (hash of the array at the raw resolution and at NSIDE 64, 128 and 512). The conversion cannot create invalid values, so nothing is lost by cleaning before it.
+
+**3D candidate selection.** 84 single-site schedules (three sizes of map and catalogue, two strategies, seven settings, two dates):
+
+| Strategy | Condition | Schedules that change | Pointings | Summed `Pgal` | Change per schedule |
+|---|---|---|---|---|---|
+| targeted | dark | 0 of 24 | 349 → 349 | 4.811 → 4.811 | none |
+| targeted | grey, default Moon limits | 0 of 6 | 132 → 132 | 2.149 → 2.149 | none |
+| targeted | grey, tight Moon limits, Moon far | 0 of 6 | 118 → 118 | 1.995 → 1.995 | none |
+| targeted | grey, tight Moon limits, Moon up | 6 of 6 | 105 → 136 | 1.682 → 1.868 | −3.6% to +80% |
+| integrated | dark | 15 of 24 | 244 → 251 | 5.968 → 6.047 | −3.8% to +16% (9 better, 5 worse) |
+| integrated | grey, default Moon limits | 2 of 6 | 110 → 110 | 2.687 → 2.685 | −1.2% to +0.8% |
+| integrated | grey, tight Moon limits, Moon far | 2 of 6 | 107 → 107 | 2.605 → 2.611 | +0.8% to +0.9% |
+| integrated | grey, tight Moon limits, Moon up | 6 of 6 | 77 → 123 | 2.058 → 2.591 | +0.4% to +91% |
+
+The gain is where a constraint removes many of the 100 best galaxies: the cuts are now applied before the 100 are chosen, so the list is refilled. In dark time the integrated strategy changes by a few fields in both directions, because the zenith weighting now sees the list before the cut. Run times are unchanged (107.5 s before, 101.9 s after for the 84 schedules).
+
+**SAA.** On the follow-up, a satellite in a campaign with a ground site (20 minute exposures) had 3 of 6 exposures inside the SAA for 290, 495 and 780 s. After `b8a2816`: 0 s; the first exposure is shortened to 15 minutes and the next ones start at the exit. The dedicated scheduler was already free of SAA time on the synthetic orbit; its exposures are now counted from each exit. `saa_passages` agrees with the test at single times for 154 passages; one day of orbit takes under a second.
+
+**Benchmark.** `benchmarks/bench_schedulers.py`, the three versions one after the other on the same machine (Linux, 4 cores, Python 3.12), seconds with the number of pointings; best of two runs at medium scale, one run at large scale:
+
+| Case | Medium draft | Medium follow-up | Medium now | Large draft | Large follow-up | Large now |
+|---|---:|---:|---:|---:|---:|---:|
+| `2d` | 0.63 (8) | 0.54 (8) | 0.65 (8) | 3.29 (8) | 3.51 (8) | 4.20 (8) |
+| `2d_greytime` | 0.95 (24) | 0.93 (24) | 1.22 (24) | 5.06 (24) | 7.30 (24) | 5.91 (24) |
+| `3d_integrated` | 0.34 (8) | 0.34 (8) | 0.38 (8) | 1.34 (7) | 1.45 (8) | 1.42 (8) |
+| `3d_targeted` | 0.25 (8) | 0.25 (8) | 0.26 (8) | 1.20 (8) | 1.20 (8) | 1.27 (8) |
+| `3d_integrated_greytime` | 0.85 (24) | 0.85 (24) | 0.78 (24) | 4.08 (13) | 4.43 (13) | 4.34 (13) |
+| `2d_nobs` | 1.62 (39) | 1.72 (39) | 1.67 (39) | 8.50 (22) | 10.34 (22) | 8.11 (22) |
+| `3d_nobs_integrated` | 1.17 (29) | 1.15 (28) | 1.32 (28) | 5.34 (14) | 6.06 (15) | 5.10 (15) |
+| `3d_nobs_targeted` | 0.77 (42) | 0.78 (42) | 0.85 (42) | 4.43 (43) | 4.34 (43) | 5.10 (43) |
+| `grid_2d` | 0.31 (30) | 0.34 (30) | 0.35 (30) | 3.00 (30) | 2.34 (30) | 3.44 (30) |
+| `grid_3d` | 1.00 (30) | 1.23 (30) | 0.93 (30) | 22.8 (30) | 20.7 (30) | 22.0 (30) |
+| `space_2d` | 1.69 (30) | 0.57 (15) | 0.64 (15) | 7.43 (30) | 2.76 (15) | 2.70 (15) |
+| `space_3d` | 3.14 (30) | 1.25 (15) | 1.24 (15) | 28.1 (30) | 20.0 (15) | 17.6 (15) |
+
+Single cases vary by up to 50% between two runs on this machine (`grid_3d` large on the follow-up: 33.2 s and 20.7 s). Within that scatter neither the follow-up nor the corrections change the run time of the ground and grid cases. The space cases are faster, with half as many pointings.
+
+**Reference schedules**, draft → now:
+
+| Case | Change |
+|---|---|
+| `2d`, `2d_greytime`, `3d_targeted`, `3d_integrated_greytime` | identical |
+| `3d_integrated` | one of 8 fields (04:00); summed `Pgal` 0.4121 → 0.4114 |
+| `2d_nobs` | order of the two sites at equal times; 32 of 36 fields in common; summed `PGW` 0.7709 → 0.7728; the run that reaches the dawn lasts 14 minutes instead of 15 |
+| `3d_nobs_integrated` | order at equal times; 26 of 27 fields in common; summed `Pgal` 0.7495 → 0.7503 |
+| `3d_nobs_targeted` | order at equal times, same 39 fields; the run at dawn 14 minutes instead of 15 |
+| `grid_2d` | other fields: summed whole-field `PGW` 1.0231 → 0.6472, covered probability 16.34% → 62.60% |
+| `grid_3d` | last digits only |
+| `space_2d`, `space_3d` | 30 → 15 rows, one per exposure, with `Time[UTC]` and `Duration` |
+
+**Command line on LVK maps**, draft → now, six cases. Every text file of the four single-site cases (the schedule and the three ranking files) is identical byte for byte. In the campaign of HESS and LST, LST gets its own `maxRuns = 4` instead of the 20 of HESS: 6 → 4 runs in 2D, with the 13 other rows identical; 18 → 4 runs in 3D, where HESS keeps 15 runs of which 5 change field. The ranking files of LST are in `LST/`.
+
+### 11.4 Changes of behaviour that are kept
+
+These come with the follow-up, are correct as implemented, and change what users see. They are listed for a decision.
+
+- **`maxRuns` and `countPrevious` per observatory.** Every campaign whose configuration files have different `maxRuns` changes: in the examples, LST (`maxRuns = 4`) with HESS (`maxRuns = 20`), and MAGIC in the notebook that the CI runs.
+- **Previous pointings and their observatory.** In a campaign a previous pointing is counted for the observatory named in its `ObsName`; a file without that column is counted for every observatory; a name that is not in the campaign is counted for nobody. The region of every previous pointing is removed from the map in all cases. A single observatory and the grid count every row whatever its name, as before, so the same file can count differently alone and in a campaign.
+- **Field of view of a previous pointing** is the `FoV` of the file (the field of the observatory before). Ground schedulers remove a circle, the grid a polygon of the current `numberSides`.
+- **Ranking files of a campaign** are in `<directory>/<ObsName>/` (one common set before, overwritten by the last observatory). The targets of the alerter file are named after that directory, so they change from `PGWinFoV_NObs_0` to `LST_0`.
+- **Space schedule.** One field per exposure step; new columns `Time[UTC]` and `Duration`; `duration` is the whole window and the step is `duration / maxRuns` in whole minutes. Fewer rows than before for the same settings. The space rankings still order the fields by probability and slewing distance, without regard to these times.
+- **Downloaded maps** are named `<20 hex digits>-<name of the file>`.
+- **The run that reaches the dawn** is shortened to end with the night (14 instead of 15 minutes in two reference cases) where it used to run past it.
+- **Empty schedules** of the grid and space schedulers return without error and without files.
+
+### 11.5 Open points
+
+- **Not run here:** the notebooks (the CI runs one of three), real GLADE+ catalogues, Fermi-GBM maps, a real TLE download. The Fermi-GBM name detection was read, not run: the hash prefix has no `n`, so `bn<digits>` cannot match inside it.
+- **Occultation** by the Earth, Sun and Moon is still tested at the two ends of an exposure, not in between.
+- **NaN coordinates in a catalogue**: a NaN declination stops with an error of healpy, a NaN right ascension is accepted. As on the draft.
+- **Mangrove without the mass column** fails with a `KeyError` of PyTables, as on the draft.
+- **Notebooks**, as before the follow-up: `Tiling_Orchestrator.ipynb` calls `RankingTimes_2D` with four arguments; `Tiling_Observations_Nobs_Paper_Plots.ipynb` names a configuration file `LPL` that does not exist.
+- **Helpers without a caller** since the follow-up: `TransformPixToRaDec`, `FindMatchingPixList`, `FindMatchingCoords`, `_fast.pairs_closer_than`. They are still exported, and three are still tested.
+- **Tests of the follow-up that stay weak:** the dispatch test of a single space or grid configuration uses a mock; `test_second_round_respects_integrated_cut` passes without checking anything if a schedule has no second-round row (it has 18 today).
+
+### 11.6 Statements of the earlier sections that no longer hold
+
+- Section 10, findings 1 and 4: "Failure raises `OSError`, even when an older file exists" holds only when no file of the same URL exists.
+- Section 10, finding 9: seconds and exact durations reach the ranking files with `timeResolution = seconds` only.
+- Section 10, finding 17: there is no `PGW_added` column.
+- Section 10, finding 11 and the paragraph below the table: SAA passages are resolved to the second, not sampled. "809 passed" is the count of the follow-up.
+- Section 5: `OPEN-7` is solved for the 2D grid only. `OPEN-8` is solved for the name of the file; the file is still written to the working directory. `OPEN-9` is now the setting `timeResolution`.
+- `PERF-4`: the helpers it describes are no longer called by the schedulers (11.5).
+- `DEV-8`: the four commits revert cleanly on the draft, not on the follow-up, which rewrites the same functions.
+- Sections 1 and 2: 2 of the 774 tests of the draft need the network. The four offline runs of section 2 also left out the 10 command line tests, which do not; hence 762.
+
+### 11.7 Checks of this section
+
+| Check | Result |
+|---|---|
+| Offline suite of the follow-up, four environments | 809 passed, 2 deselected, on each |
+| Tests of the follow-up run on the draft | 45 fail, 23 pass; the failures are the findings of 11.1 |
+| Offline suite now, four environments | 905 passed, 2 deselected, on each |
+| `pre-commit run --all-files` | passed |
+| GitHub Actions on the follow-up, Python 3.11, 3.12, 3.13 | passed |
+
+Commits after the draft:
+
+| Commit | Subject |
+|---|---|
+| `469abf5` | Fix scheduling, map handling and ranking issues found in review (the follow-up) |
+| `13cfdd0` | Keep the grid schedule columns and write one time format in all schedules |
+| `bc3ed37` | Use the map of an earlier download of the same URL when a download fails |
+| `60925f3` | Whole minutes by default, seconds on request, and refuse unusable durations |
+| `b8a2816` | Treat a passage through the SAA like a veto window or the end of the night |
+| `d05343d` | Previous pointings: fall back on an unusable FoV, report unreadable lines |
+| `19fa7e8` | Ranking files keep their columns; tests for the rules on previous pointings |
