@@ -893,8 +893,10 @@ def Ranking_Space(dirName, PointingFile, obspar, alphaR, betaR, skymap):
         max_dist = distances.max()
         max_pgw = pgw_values.max()
 
-        data["distance_norm"] = distances / max_dist
-        data["pgw_norm"] = pgw_values / max_pgw
+        # A term does not count if it is the same for all the pointings left:
+        # they are all at the position of the last one, or have no probability
+        data["distance_norm"] = distances / max_dist if max_dist > 0 else 0.0
+        data["pgw_norm"] = pgw_values / max_pgw if max_pgw > 0 else 0.0
 
         # Cost function: prioritize close and high probability
         α, β = alphaR, betaR  # tune as needed
@@ -1052,10 +1054,14 @@ def Ranking_Space_AI(dirName, PointingFile, obspar, skymap):
     coordinates = df[["RA[deg]", "DEC[deg]"]].to_numpy()
 
     # Clustering with Agglomerative Clustering
-    clustering = AgglomerativeClustering(
-        n_clusters=None, distance_threshold=1.0
-    )  # Distance can be adjusted
-    df["Cluster"] = clustering.fit_predict(coordinates)
+    if len(coordinates) < 2:
+        # It needs two pointings: a single one is a cluster
+        df["Cluster"] = 0
+    else:
+        clustering = AgglomerativeClustering(
+            n_clusters=None, distance_threshold=1.0
+        )  # Distance can be adjusted
+        df["Cluster"] = clustering.fit_predict(coordinates)
 
     # Sort within each cluster by PGW
     ranked_data = []

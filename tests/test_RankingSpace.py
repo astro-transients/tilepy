@@ -109,20 +109,24 @@ def assert_pointings_drawn(figure, pointings, colors, centre):
     assert np.all((xy[:, 1] > ymin) & (xy[:, 1] < ymax))
 
 
-@pytest.fixture
-def pointing_file(tmp_path):
+def write_pointings(tmp_path, ra, dec, pgw):
     """A pointing file as GetUniversalSchedule writes it for a space observatory."""
     table = Table(
-        {
-            "ObsName": ["SAT"] * 5,
-            "RA[deg]": [240.0, 240.4, 243.0, 239.6, 243.5],
-            "DEC[deg]": [20.0, 20.3, 22.0, 19.7, 22.4],
-            "PGW": [0.05, 0.09, 0.03, 0.07, 0.02],
-        }
+        {"ObsName": ["SAT"] * len(ra), "RA[deg]": ra, "DEC[deg]": dec, "PGW": pgw}
     )
     path = tmp_path / "SuggestedPointings_GWOptimisation_SAT.txt"
     ascii.write(table, path, overwrite=True, fast_writer=False)
     return path, table
+
+
+@pytest.fixture
+def pointing_file(tmp_path):
+    return write_pointings(
+        tmp_path,
+        ra=[240.0, 240.4, 243.0, 239.6, 243.5],
+        dec=[20.0, 20.3, 22.0, 19.7, 22.4],
+        pgw=[0.05, 0.09, 0.03, 0.07, 0.02],
+    )
 
 
 def test_ranking_space(tmp_path, pointing_file):
@@ -219,3 +223,55 @@ def test_ranking_plots_draw_the_pointings_at_once(
         # whole figure again for each pointing
         assert [len(c.get_offsets()) for c in ax.collections] == [len(table)]
         assert not [line for line in ax.lines if line.get_marker() == "o"]
+
+
+@pytest.mark.parametrize(
+    ("ra", "pgw", "ranked_ra", "ranked_pgw"),
+    [
+        # The pointings left are at the position of the last ranked one: the
+        # most probable comes first
+        (
+            [240.0, 242.0, 242.0, 242.0],
+            [0.3, 0.2, 0.05, 0.1],
+            None,
+            [0.3, 0.2, 0.1, 0.05],
+        ),
+        # The pointings left have no probability: the nearest comes first
+        ([240.0, 244.0, 242.0], [0.3, 0.0, 0.0], [240.0, 242.0, 244.0], None),
+    ],
+    ids=["same position", "no probability"],
+)
+def test_ranking_space_of_pointings_without_differences(
+    tmp_path, ra, pgw, ranked_ra, ranked_pgw
+):
+    path, table = write_pointings(tmp_path, ra, [20.0] * len(ra), pgw)
+
+    Ranking_Space(str(tmp_path), str(path), Obspar(), 0.9, 0.2, None)
+
+    ranked = pd.read_csv(tmp_path / "RankingObservations_Space.txt", sep="\t")
+    assert len(ranked) == len(table)
+    if ranked_ra is not None:
+        assert list(ranked["RA[deg]"]) == ranked_ra
+    if ranked_pgw is not None:
+        assert list(ranked["PGW"]) == ranked_pgw
+
+
+@pytest.mark.parametrize("obspar", [Obspar, PlotObspar], ids=["files", "plots"])
+def test_rankings_of_a_single_pointing(tmp_path, obspar):
+    path, _table = write_pointings(tmp_path, [240.0], [20.0], [0.3])
+
+    Ranking_Space(str(tmp_path), str(path), obspar(), 0.9, 0.2, Skymap())
+    Ranking_Space_AI(str(tmp_path), str(path), obspar(), Skymap())
+
+    ranked = pd.read_csv(tmp_path / "RankingObservations_Space.txt", sep="\t")
+    assert ranked[["RA[deg]", "DEC[deg]", "PGW"]].values.tolist() == [
+        [240.0, 20.0, 0.3]
+    ]
+    # A single pointing is a cluster
+    ranked = pd.read_csv(tmp_path / "RankingObservations_AI_Space.txt", sep="\t")
+    assert ranked[["RA[deg]", "DEC[deg]", "PGW"]].values.tolist() == [
+        [240.0, 20.0, 0.3]
+    ]
+    assert ranked[["Cluster", "Rank"]].values.tolist() == [[0, 1]]
+    plots = sorted(path.name for path in tmp_path.glob("Ranked_grid/*.png"))
+    assert len(plots) == (3 if obspar.doPlot else 0)
