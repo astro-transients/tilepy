@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Branch | `claude/dreamy-hamilton-js0cgg` |
+| Branch | `speedups_and_bug_fixes` |
 | Base | `master` at `b8304b0` (2026-12-21) |
 | Commits | 62, listed in [section 8](#8-commit-index); the commit that adds this file is the 63rd. The commits after it are listed in [section 11](#117-checks-of-this-section) |
 | Date of this document | 2026-12-30 |
